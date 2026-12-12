@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { CaretDown, Check, MagnifyingGlass } from "@phosphor-icons/react";
 import { tr } from "../i18n";
 
 export type Option = { value: string; label: string; meta?: string };
+type MenuPos = { left: number; width: number; maxHeight: number; top?: number; bottom?: number };
 
 const normalize = (value: string) =>
   value.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/đ/gi, "d").replace(/\s+/g, "").toLowerCase();
@@ -15,7 +17,7 @@ export default function Select({ value, onChange, options, disabled = false, cla
   const search = searchable ?? options.length > 6;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [pos, setPos] = useState<{ left: number; width: number; maxHeight: number; top?: number; bottom?: number }>();
+  const [pos, setPos] = useState<MenuPos>();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -30,39 +32,76 @@ export default function Select({ value, onChange, options, disabled = false, cla
     const above = rect.top - 12;
     const upward = below < 240 && above > below;
     const width = Math.min(innerWidth - 16, Math.max(rect.width, search ? 180 : 84));
-    setPos({ left: Math.max(8, Math.min(rect.left, innerWidth - width - 8)), width,
+    const next: MenuPos = {
+      left: Math.max(8, Math.min(rect.left, innerWidth - width - 8)),
+      width,
       maxHeight: Math.max(80, Math.min(295, upward ? above : below)),
-      ...(upward ? { bottom: innerHeight - rect.top + 5 } : { top: rect.bottom + 5 }) });
+      ...(upward ? { bottom: innerHeight - rect.top + 5 } : { top: rect.bottom + 5 }),
+    };
+    setPos(prev =>
+      prev &&
+      prev.left === next.left &&
+      prev.width === next.width &&
+      prev.maxHeight === next.maxHeight &&
+      prev.top === next.top &&
+      prev.bottom === next.bottom
+        ? prev
+        : next
+    );
   }, [search]);
 
   function close(focus = false) {
     setOpen(false);
+    setPos(undefined);
     setQuery("");
-    if (focus) button.current?.focus();
+    if (focus) button.current?.focus({ preventScroll: true });
   }
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(undefined);
+      return;
+    }
+    place();
+  }, [open, place]);
 
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) close();
+      const target = event.target as Node | null;
+      if (!root.current?.contains(target) && !menu.current?.contains(target)) close();
+    };
+    const onScroll = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && menu.current?.contains(target)) return;
+      place();
     };
     document.addEventListener("pointerdown", outside);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("resize", place);
-    place();
     return () => {
       document.removeEventListener("pointerdown", outside);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", place);
     };
   }, [open, place]);
 
   useLayoutEffect(() => {
-    if (open && menu.current) {
-      if (search) input.current?.focus();
-      else (menu.current.querySelector<HTMLButtonElement>('[aria-selected="true"]') ??
-        menu.current.querySelector<HTMLButtonElement>('[role="option"]'))?.focus();
+    if (!open || !menu.current) return;
+    if (search) {
+      input.current?.focus({ preventScroll: true });
+      return;
     }
+    const m = menu.current;
+    const target =
+      m.querySelector<HTMLButtonElement>('[aria-selected="true"]') ??
+      m.querySelector<HTMLButtonElement>('[role="option"]');
+    if (!target) return;
+    const top = target.offsetTop;
+    const bottom = top + target.offsetHeight;
+    if (top < m.scrollTop) m.scrollTop = Math.max(0, top - 4);
+    else if (bottom > m.scrollTop + m.clientHeight) m.scrollTop = bottom - m.clientHeight + 4;
+    target.focus({ preventScroll: true });
   }, [open, !!pos, search]);
 
   function choose(value: string) {
@@ -88,6 +127,8 @@ export default function Select({ value, onChange, options, disabled = false, cla
     choices[next]?.focus();
   }
 
+  const portalHost = open ? (root.current?.closest(".desktop-app") ?? document.querySelector(".desktop-app") ?? document.body) : null;
+
   return (
     <div className={`select-root ${className}`} ref={root} onKeyDown={keys}>
       <button ref={button} type="button" disabled={disabled} aria-label={label}
@@ -96,21 +137,24 @@ export default function Select({ value, onChange, options, disabled = false, cla
         <span className="truncate">{current?.label ?? tr("Chọn")}</span>
         <CaretDown size={14} aria-hidden="true" />
       </button>
-      {open && pos && <div className="select-menu" style={pos} ref={menu}>
-        {search && <label className="select-search"><MagnifyingGlass size={15} aria-hidden="true" />
-          <input ref={input} value={query} onChange={event => setQuery(event.target.value)} aria-label={tr("Tìm")}
-            placeholder={tr("Tìm")} onKeyDown={event => { if (event.key === "Enter" && list[0]) choose(list[0].value); }} />
-        </label>}
-        <div role="listbox" id={id} aria-label={label}>
-          {list.map(option => <button key={option.value} type="button" role="option" tabIndex={-1}
-            aria-selected={option.value === value} onClick={() => choose(option.value)} className="select-option">
-            <span className="truncate">{option.label}</span>
-            {option.meta && <small>{option.meta}</small>}
-            {option.value === value && <Check size={15} aria-hidden="true" />}
-          </button>)}
-        </div>
-        {!list.length && <p className="select-empty">{tr("Không có kết quả")}</p>}
-      </div>}
+      {open && pos && portalHost && createPortal(
+        <div className="select-menu" style={pos} ref={menu}>
+          {search && <label className="select-search"><MagnifyingGlass size={15} aria-hidden="true" />
+            <input ref={input} value={query} onChange={event => setQuery(event.target.value)} aria-label={tr("Tìm")}
+              placeholder={tr("Tìm")} onKeyDown={event => { if (event.key === "Enter" && list[0]) choose(list[0].value); }} />
+          </label>}
+          <div role="listbox" id={id} aria-label={label}>
+            {list.map(option => <button key={option.value} type="button" role="option" tabIndex={-1}
+              aria-selected={option.value === value} onClick={() => choose(option.value)} className="select-option">
+              <span className="truncate">{option.label}</span>
+              {option.meta && <small>{option.meta}</small>}
+              {option.value === value && <Check size={15} aria-hidden="true" />}
+            </button>)}
+          </div>
+          {!list.length && <p className="select-empty">{tr("Không có kết quả")}</p>}
+        </div>,
+        portalHost
+      )}
     </div>
   );
 }

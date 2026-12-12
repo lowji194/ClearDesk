@@ -135,7 +135,7 @@ def save_profile(kind, destination, time, enabled, frequency, weekday, monthday,
     return profile(kind)
 
 
-def run(kind, destination=None, keep=None):
+def run(kind, destination=None, keep=None, progress=None):
     import msvcrt
     CONFIG.mkdir(parents=True, exist_ok=True)
     with (CONFIG / f"{kind}.lock").open("a+b") as lock:
@@ -150,12 +150,56 @@ def run(kind, destination=None, keep=None):
                 keep = config["keep"] if keep is None else keep
                 if type(keep) is not int or not 0 <= keep <= 999:
                     raise ValueError("Số bản giữ lại không hợp lệ.")
-                report = ai_backup.backup(kind, destination or config["destination"])
+                report = ai_backup.backup(kind, destination or config["destination"], progress=progress)
                 if report.get("complete") and report.get("verified") and report.get("path") and keep:
                     removed, skipped = ai_backup.prune_verified(kind, Path(report["path"]), keep)
                     report.update(removed=removed, retentionSkipped=skipped)
+                    if progress:
+                        progress({
+                            "stage": "retention",
+                            "ratio": 0.99,
+                            "message": f"Dọn bản sao lưu cũ: đã xóa {removed} bản" + (f", giữ lại {skipped} bản" if skipped else ""),
+                            "detail": report["path"],
+                            "level": "warn" if skipped else "ok",
+                            "log": True,
+                            "time": datetime.now(ai_backup.VN).strftime("%H:%M:%S"),
+                            "stats": {
+                                "files": report.get("files", 0),
+                                "bytes": report.get("bytes", 0),
+                                "sanitized": report.get("sanitized", 0),
+                                "skipped": report.get("skipped", 0),
+                                "totalFiles": report.get("files", 0),
+                            },
+                        })
+                if progress and report.get("path"):
+                    progress({
+                        "stage": "done",
+                        "ratio": 1.0,
+                        "message": "Sao lưu hoàn tất và đã kiểm chứng.",
+                        "detail": report["path"],
+                        "level": "ok",
+                        "log": True,
+                        "time": datetime.now(ai_backup.VN).strftime("%H:%M:%S"),
+                        "stats": {
+                            "files": report.get("files", 0),
+                            "bytes": report.get("bytes", 0),
+                            "sanitized": report.get("sanitized", 0),
+                            "skipped": report.get("skipped", 0),
+                            "totalFiles": report.get("files", 0),
+                        },
+                    })
             except (OSError, ValueError, KeyError) as error:
                 report = {"error": str(error)}
+                if progress:
+                    progress({
+                        "stage": "error",
+                        "ratio": 1.0,
+                        "message": str(error),
+                        "detail": "",
+                        "level": "error",
+                        "log": True,
+                        "time": datetime.now(ai_backup.VN).strftime("%H:%M:%S"),
+                    })
             report["at"] = datetime.now(ai_backup.VN).isoformat(timespec="seconds")
             _write(CONFIG / f"{kind}-last.json", report)
             return report
@@ -180,4 +224,4 @@ class BackupApi:
             return {"error": str(error)}
 
     def backup_run(self, kind, destination, keep=0):
-        return run(kind, destination, keep)
+        return run(kind, destination, keep, progress=lambda evt: self._emit({"t": "backup", "kind": kind, **evt}))

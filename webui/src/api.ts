@@ -43,12 +43,28 @@ export type CleanupStats = { folders: number; checked: number; skipped: number; 
 export type CleanupRow = { path: string; target: string; removable: boolean };
 export type CleanupScope = { id: string; name: string; detail: string };
 
+export type BackupStage = "prepare" | "collect" | "manifest" | "archive" | "verify" | "publish" | "retention" | "done" | "error";
+export type BackupLogLevel = "info" | "ok" | "warn" | "error";
+export type BackupStats = { files: number; bytes: number; sanitized: number; skipped: number; totalFiles?: number };
+
 export type Evt =
   | { t: "cat"; cat: Cat }
   | { t: "status"; text: string }
   | { t: "progress"; ratio: number; text: string }
   | { t: "disk"; text: string }
   | ({ t: "cleanup"; kind: CleanupKind; path: string } & CleanupStats)
+  | {
+      t: "backup";
+      kind: BackupKind;
+      stage: BackupStage;
+      ratio: number;
+      message: string;
+      detail?: string;
+      level?: BackupLogLevel;
+      log?: boolean;
+      time?: string;
+      stats?: BackupStats;
+    }
   | { t: "update"; ratio: number };
 
 

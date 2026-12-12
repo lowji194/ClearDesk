@@ -1,6 +1,10 @@
-import { useEffect, useState } from "react";
-import { Archive, CalendarBlank, Clock, Play, FloppyDisk, FolderOpen, ShieldCheck } from "@phosphor-icons/react";
-import { api, fmt, type BackupFrequency, type BackupKind, type BackupProfile, type BackupReport } from "./api";
+import { useEffect, useRef, useState } from "react";
+import {
+  Archive, CalendarBlank, CaretDown, Check, CheckCircle, Clock, CircleNotch,
+  FloppyDisk, FolderOpen, Info, Play, ShieldCheck, Trash, Warning, XCircle,
+} from "@phosphor-icons/react";
+import { api, fmt, listen, type BackupFrequency, type BackupKind, type BackupLogLevel, type BackupProfile, type BackupReport, type BackupStage, type BackupStats } from "./api";
+import { markBusy } from "./busy";
 import { text, tr } from "./i18n";
 import Button from "./ui/Button";
 import Select from "./ui/Select";
@@ -15,6 +19,43 @@ const hours = numbers(24, 0, true);
 const minutes = numbers(60, 0, true);
 const monthDays = numbers(28, 1);
 
+const STEPS: { id: string; labelVi: string; labelEn: string; stages: BackupStage[] }[] = [
+  { id: "prepare", labelVi: "Chuẩn bị", labelEn: "Prepare", stages: ["prepare"] },
+  { id: "collect", labelVi: "Thu thập", labelEn: "Collect", stages: ["collect", "manifest"] },
+  { id: "archive", labelVi: "Nén ZIP", labelEn: "Archive", stages: ["archive"] },
+  { id: "verify", labelVi: "Kiểm chứng", labelEn: "Verify", stages: ["verify"] },
+  { id: "publish", labelVi: "Hoàn tất", labelEn: "Save", stages: ["publish", "retention", "done"] },
+];
+
+type LogEntry = {
+  id: number;
+  time: string;
+  stage: BackupStage;
+  message: string;
+  detail: string;
+  level: BackupLogLevel;
+};
+
+type LiveProgress = {
+  stage: BackupStage;
+  ratio: number;
+  message: string;
+  detail: string;
+  level: BackupLogLevel;
+  stats: BackupStats;
+};
+
+function stepIndex(stage: BackupStage): number {
+  const idx = STEPS.findIndex((s) => s.stages.includes(stage));
+  return idx >= 0 ? idx : 0;
+}
+
+function fmtElapsed(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
 export default function Backup() {
   const [kind, setKind] = useState<BackupKind>("codex");
   const [profile, setProfile] = useState<BackupProfile | null>(null);
@@ -22,6 +63,12 @@ export default function Backup() {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
+  const [live, setLive] = useState<LiveProgress | null>(null);
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [logOpen, setLogOpen] = useState(true);
+  const [elapsed, setElapsed] = useState(0);
+  const logSeq = useRef(0);
+  const logEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -31,10 +78,56 @@ export default function Backup() {
     return () => { current = false; };
   }, [kind]);
 
+  useEffect(() => markBusy("backup", busy === "run"), [busy]);
+
+  useEffect(() => {
+    return listen((event) => {
+      if (event.t !== "backup" || event.kind !== kind) return;
+      const level = event.level ?? "info";
+      setLive({
+        stage: event.stage,
+        ratio: event.ratio,
+        message: event.message,
+        detail: event.detail ?? "",
+        level,
+        stats: event.stats ?? { files: 0, bytes: 0, sanitized: 0, skipped: 0 },
+      });
+      if (event.log !== false) {
+        logSeq.current += 1;
+        setLogs((prev) => [
+          ...prev.slice(-199),
+          {
+            id: logSeq.current,
+            time: event.time ?? "",
+            stage: event.stage,
+            message: event.message,
+            detail: event.detail ?? "",
+            level,
+          },
+        ]);
+      }
+    });
+  }, [kind]);
+
+  useEffect(() => {
+    if (busy !== "run") return;
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [busy]);
+
+  useEffect(() => {
+    if (logOpen && busy === "run") {
+      logEnd.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [logs.length, logOpen, busy]);
+
   function change(next: BackupKind) {
     if (kind === next) return;
     setProfile(null);
     setReport(undefined);
+    setLive(null);
+    setLogs([]);
     setMessage("");
     setError(false);
     setKind(next);
@@ -49,6 +142,18 @@ export default function Backup() {
     setBusy(action);
     setMessage("");
     setError(false);
+    if (action === "run") {
+      setLogs([]);
+      setLogOpen(true);
+      setLive({
+        stage: "prepare",
+        ratio: 0.02,
+        message: text("Đang khởi tạo lượt sao lưu…", "Initializing backup…"),
+        detail: profile.destination,
+        level: "info",
+        stats: { files: 0, bytes: 0, sanitized: 0, skipped: 0 },
+      });
+    }
     try {
       if (action === "choose") {
         const destination = await api.backup_choose();
@@ -63,10 +168,30 @@ export default function Backup() {
         const result = await api.backup_run(kind, profile.destination, profile.keep);
         setReport(result);
         if (result.error) throw new Error(result.error);
+        setLive((cur) => cur ? {
+          ...cur,
+          stage: "done",
+          ratio: 1,
+          level: result.complete ? "ok" : "warn",
+          message: result.complete
+            ? text("Sao lưu hoàn tất và đã kiểm chứng.", "Backup complete and verified.")
+            : text("Sao lưu chưa đầy đủ.", "Incomplete backup."),
+          stats: {
+            files: result.files ?? cur.stats.files,
+            bytes: result.bytes ?? cur.stats.bytes,
+            sanitized: result.sanitized ?? cur.stats.sanitized,
+            skipped: result.skipped ?? cur.stats.skipped,
+            totalFiles: result.files ?? cur.stats.totalFiles,
+          },
+        } : null);
       }
     } catch (cause) {
-      setMessage(cause instanceof Error && cause.message ? cause.message : "Không thực hiện được thao tác.");
+      const msg = cause instanceof Error && cause.message ? cause.message : "Không thực hiện được thao tác.";
+      setMessage(msg);
       setError(true);
+      if (action === "run") {
+        setLive((cur) => cur ? { ...cur, stage: "error", ratio: 1, level: "error", message: tr(msg) } : null);
+      }
     } finally { setBusy(""); }
   }
 
@@ -79,6 +204,9 @@ export default function Backup() {
   const weekDays = text("Thứ Hai,Thứ Ba,Thứ Tư,Thứ Năm,Thứ Sáu,Thứ Bảy,Chủ nhật",
     "Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday").split(",")
     .map((label, index) => ({ value: String(index), label }));
+
+  const activeStep = live ? (live.stage === "error" ? -1 : live.stage === "done" ? STEPS.length : stepIndex(live.stage)) : 0;
+  const pct = live ? Math.round(live.ratio * 100) : 0;
 
   return (
     <div className="app-page backup-page">
@@ -157,16 +285,112 @@ export default function Backup() {
       </fieldset>}
       <div className="ui-card backup-actions">
         <p role="status" className={error ? "backup-error" : "ui-muted"}>
-          {busy === "run" ? text("Đang sao lưu và kiểm chứng…", "Backing up and verifying…") :
+          {busy === "run" ? (live?.message || text("Đang sao lưu và kiểm chứng…", "Backing up and verifying…")) :
             busy ? tr("Đang xử lý…") : tr(message)}
         </p>
         <Button variant="primary" tone="indigo" disabled={!profile || !!busy} icon={<FloppyDisk size={16} />} onClick={() => act("save")}>
           {text("Lưu cấu hình", "Save Settings")}
         </Button>
-        <Button variant="primary" tone="pink" disabled={!profile || !!busy} icon={<Play size={16} />} onClick={() => act("run")}>
-          {text("Sao lưu ngay", "Back Up Now")}
+        <Button variant="primary" tone="pink" loading={busy === "run"} disabled={!profile || !!busy} icon={<Play size={16} />} onClick={() => act("run")}>
+          {busy === "run" ? text("Đang sao lưu…", "Backing up…") : text("Sao lưu ngay", "Back Up Now")}
         </Button>
       </div>
+
+      {live && (
+        <section className="ui-card backup-progress-card rise" aria-label={text("Tiến trình sao lưu", "Backup Progress")}>
+          <div className="backup-progress-head">
+            <div className="backup-progress-title">
+              {busy === "run" ? (
+                <CircleNotch size={18} className="animate-spin text-pink-500" aria-hidden="true" />
+              ) : live.level === "error" ? (
+                <XCircle size={18} weight="fill" className="text-bad" aria-hidden="true" />
+              ) : live.level === "warn" ? (
+                <Warning size={18} weight="fill" className="text-warn" aria-hidden="true" />
+              ) : (
+                <CheckCircle size={18} weight="fill" className="text-ok" aria-hidden="true" />
+              )}
+              <strong>{live.message}</strong>
+            </div>
+            <div className="backup-progress-meta">
+              <span className="ui-badge" data-tone={busy === "run" ? "info" : live.level === "error" ? "error" : live.level === "warn" ? "warning" : "success"}>
+                {pct}%
+              </span>
+              <span className="backup-elapsed tabular-nums">{fmtElapsed(elapsed)}</span>
+              {busy !== "run" && (
+                <button
+                  type="button"
+                  className="backup-icon-btn"
+                  title={text("Ẩn nhật ký", "Clear log")}
+                  aria-label={text("Ẩn nhật ký", "Clear log")}
+                  onClick={() => { setLive(null); setLogs([]); }}
+                >
+                  <Trash size={14} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="backup-stepper" aria-label={text("Các bước sao lưu", "Backup steps")}>
+            {STEPS.map((step, idx) => {
+              const isDone = live.stage === "done" || (activeStep > idx && live.stage !== "error");
+              const isActive = busy === "run" && activeStep === idx;
+              const isErr = live.stage === "error" && activeStep === -1 && idx === stepIndex(live.stage);
+              return (
+                <div key={step.id} className="backup-step" data-state={isDone ? "done" : isActive ? "active" : isErr ? "error" : "pending"}>
+                  <span className="backup-step-dot" aria-hidden="true">
+                    {isDone ? <Check size={11} weight="bold" /> : isActive ? <CircleNotch size={11} className="animate-spin" /> : idx + 1}
+                  </span>
+                  <span className="backup-step-label">{text(step.labelVi, step.labelEn)}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="backup-bar-track" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="backup-bar-fill" data-tone={live.level} style={{ width: `${pct}%` }} />
+          </div>
+
+          {live.detail && (
+            <div className="backup-current-file" title={live.detail}>
+              <span>{text("Đang xử lý:", "Current:")}</span>
+              <code>{live.detail}</code>
+            </div>
+          )}
+
+          <div className="backup-live-stats">
+            <div><span>{text("Tệp đã đọc", "Files")}</span><strong>{live.stats.files}</strong></div>
+            <div><span>{text("Dung lượng", "Read size")}</span><strong>{fmt(live.stats.bytes)}</strong></div>
+            <div><span>{text("Làm sạch", "Sanitized")}</span><strong>{live.stats.sanitized}</strong></div>
+            <div><span>{text("Bỏ qua", "Skipped")}</span><strong>{live.stats.skipped}</strong></div>
+          </div>
+
+          <div className="backup-log-shell">
+            <button type="button" className="backup-log-toggle" aria-expanded={logOpen} onClick={() => setLogOpen((o) => !o)}>
+              <span>{text("Nhật ký chi tiết", "Detailed log")} ({logs.length})</span>
+              <CaretDown size={14} className={`transition-transform ${logOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+            </button>
+            {logOpen && (
+              <div className="backup-log-list" role="log" aria-live="polite">
+                {logs.map((entry) => {
+                  const IconCmp = entry.level === "ok" ? CheckCircle : entry.level === "warn" ? Warning : entry.level === "error" ? XCircle : Info;
+                  return (
+                    <div key={entry.id} className="backup-log-row" data-level={entry.level}>
+                      <span className="backup-log-time tabular-nums">{entry.time}</span>
+                      <IconCmp size={14} weight="fill" className="backup-log-icon" aria-hidden="true" />
+                      <div className="backup-log-body">
+                        <span className="backup-log-msg">{entry.message}</span>
+                        {entry.detail && <span className="backup-log-detail" title={entry.detail}>{entry.detail}</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={logEnd} />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {report && !report.error && <section className="ui-card backup-report" aria-label={text("Kết quả sao lưu", "Backup Results")}>
         <h2><ShieldCheck size={17} aria-hidden="true" />
           <span className="ui-badge" data-tone={report.complete ? "success" : "warning"}>

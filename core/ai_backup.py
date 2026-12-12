@@ -256,10 +256,32 @@ def index(root):
             for path in root.rglob("*") if path.is_file()}
 
 
-def backup(kind, destination, *, home=None, local=None, scratch=None):
+def backup(kind, destination, *, home=None, local=None, scratch=None, progress=None):
     home = home or Path.home()
     local = local or Path(os.environ["LOCALAPPDATA"])
     label, _ = DEFAULTS[kind]
+    last_tick = [0.0]
+    counts = {"files": 0, "bytes": 0, "sanitized": 0, "skipped": 0, "totalFiles": 0}
+
+    def emit(stage, ratio, message, *, detail="", level="info", log=True, force=False):
+        if not progress:
+            return
+        now = time.monotonic()
+        if not log and not force and now - last_tick[0] < 0.12:
+            return
+        last_tick[0] = now
+        progress({
+            "stage": stage,
+            "ratio": max(0.0, min(1.0, float(ratio))),
+            "message": message,
+            "detail": detail,
+            "level": level,
+            "log": log,
+            "time": datetime.now(VN).strftime("%H:%M:%S"),
+            "stats": dict(counts),
+        })
+
+    emit("prepare", 0.03, f"Khởi tạo lượt sao lưu {label}", detail=str(destination))
     destination = Path(os.path.abspath(destination)) if Path(destination).is_absolute() else Path(destination)
     if not destination.is_absolute() or not safe_tree(destination) or not destination.is_dir():
         raise ValueError("Chọn thư mục đích có sẵn và không chuyển hướng.")
@@ -274,28 +296,50 @@ def backup(kind, destination, *, home=None, local=None, scratch=None):
         payload.mkdir()
         mapping, issues = [], []
         missing = []
-        for root, relative, required in source_plan(kind, home, local):
+        plan = source_plan(kind, home, local)
+        emit("collect", 0.08, f"Bắt đầu quét {len(plan)} nhóm nguồn dữ liệu")
+        for idx, (root, relative, required) in enumerate(plan):
+            base_ratio = 0.08 + 0.40 * (idx / max(1, len(plan)))
             count = 0
+            group_bytes = 0
             for path in files(root):
                 name = relative if path == root else relative + "/" + path.relative_to(root).as_posix()
                 try:
                     status = stage_file(path, payload / name, name)
                 except (OSError, ValueError, SyntaxError, sqlite3.Error) as error:
                     issues.append((str(path), name, "excluded:" + type(error).__name__))
+                    counts["skipped"] += 1
                     if required or kind == "agy" and name.startswith("antigravity/"):
                         missing.append(name)
+                    emit("collect", base_ratio, f"Bỏ qua {name} ({type(error).__name__})", detail=name, level="warn", log=True)
                     continue
                 mapping.append((str(path), name, status))
+                fsize = (payload / name).stat().st_size
+                counts["files"] += 1
+                counts["bytes"] += fsize
+                group_bytes += fsize
+                if status == "sanitized":
+                    counts["sanitized"] += 1
+                    emit("collect", base_ratio, f"Đã làm sạch thông tin nhạy cảm: {name}", detail=name, level="ok", log=True)
+                elif status == "snapshot-sqlite":
+                    emit("collect", base_ratio, f"Đã tạo snapshot SQLite an toàn: {name}", detail=name, level="ok", log=True)
+                else:
+                    emit("collect", base_ratio, f"Đang thu thập dữ liệu: {relative}", detail=name, log=False)
                 count += 1
             if not count:
                 issues.append((str(root), relative, "missing-or-excluded"))
+                counts["skipped"] += 1
                 if required:
                     missing.append(relative)
+                emit("collect", base_ratio, f"Không có tệp hợp lệ ở mục {relative}", detail=relative, level="warn", log=True)
+            else:
+                emit("collect", base_ratio, f"Xong nhóm {relative} ({count} tệp)", detail=f"{group_bytes:,} byte", level="ok", log=True)
 
         if kind == "codex":
             missing.append("Bộ cài SSH Manager ngoài plugins/cache chưa được cấu hình")
         if not mapping:
             raise ValueError("Không tìm thấy dữ liệu đủ điều kiện để sao lưu.")
+        emit("manifest", 0.50, f"Đang tạo bảng kê và băm SHA-256 ({counts['files']} tệp)…")
         data = index(payload)
         groups = {}
         for name, (size, _) in data.items():
@@ -323,27 +367,42 @@ def backup(kind, destination, *, home=None, local=None, scratch=None):
         write_csv(payload / "VERIFY-SHA256.csv", ["archive_path", "bytes", "sha256"],
                   [(name, size, sha) for name, (size, sha) in sorted(manifest.items())])
         expected = index(payload)
+        counts["totalFiles"] = len(expected)
+        emit("manifest", 0.58, f"Hoàn tất bảng kê SHA-256 ({len(expected)} tệp trong gói)", level="ok")
         archive = work / "backup.zip"
+        emit("archive", 0.60, f"Đang nén {len(expected)} tệp vào ZIP…")
+        sorted_expected = sorted(expected)
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zipped:
-            for name in sorted(expected):
+            for idx, name in enumerate(sorted_expected, 1):
                 zipped.write(payload / name, name)
+                ratio = 0.60 + 0.18 * (idx / max(1, len(sorted_expected)))
+                emit("archive", ratio, f"Đang nén ZIP ({idx}/{len(sorted_expected)})…", detail=name, log=False)
+        emit("archive", 0.78, f"Đã nén xong ZIP ({archive.stat().st_size:,} byte)", level="ok")
+        emit("verify", 0.80, "Đang giải nén thử và kiểm tra danh sách tệp trong ZIP…")
         with zipfile.ZipFile(archive) as zipped:
-            if sorted(zipped.namelist()) != sorted(expected):
+            if sorted(zipped.namelist()) != sorted_expected:
                 raise ValueError("Danh sách trong ZIP không khớp.")
             checked = work / "verification"
-            zipped.extractall(checked)
+            members = zipped.infolist()
+            for idx, info in enumerate(members, 1):
+                zipped.extract(info, checked)
+                emit("verify", 0.80 + 0.08 * (idx / max(1, len(members))), f"Đang giải nén thử ({idx}/{len(members)})…", detail=info.filename, log=False)
+        emit("verify", 0.89, "Đang đối chiếu SHA-256 sau giải nén…")
         if index(checked) != expected:
             raise ValueError("SHA-256 sau giải nén không khớp.")
         archive_hash = digest(archive)
+        emit("verify", 0.92, "Kiểm chứng toàn vẹn SHA-256 thành công", detail=archive_hash[:16] + "…", level="ok")
         result = dict(complete=complete, verified=True, files=len(data), bytes=total,
                       compressed=archive.stat().st_size, sha256=archive_hash, missing=sorted(set(missing)),
                       sanitized=sum(row[2] == "sanitized" for row in mapping), skipped=len(issues))
         if kind == "agy" and not complete:
+            emit("done", 1.0, "Sao lưu chưa đầy đủ — chưa xuất tệp ZIP ra thư mục đích.", level="warn")
             return dict(result, path=None)
         name = f"{label}-Backup-{stamp()}" + ("" if complete else "-Incomplete") + ".zip"
         final = destination / name
         if not safe_tree(destination):
             raise ValueError("Đích lưu đã thay đổi.")
+        emit("publish", 0.94, f"Đang ghi tệp {name} sang thư mục đích…", detail=str(final))
         handle, pending = tempfile.mkstemp(prefix=".ai-backup-", suffix=".partial", dir=destination)
         os.close(handle)
         try:
@@ -353,8 +412,8 @@ def backup(kind, destination, *, home=None, local=None, scratch=None):
             os.rename(pending, final)
         finally:
             Path(pending).unlink(missing_ok=True)
+        emit("publish", 0.97, f"Đã lưu và kiểm chứng tệp đích: {name}", detail=str(final), level="ok")
         return dict(result, path=str(final))
-
 
 
 def prune_verified(kind, newest, keep):
