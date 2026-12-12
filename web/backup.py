@@ -88,7 +88,9 @@ def _configure_task(kind, time, enabled, frequency="daily", weekday=0, monthday=
     domain = os.environ.get("USERDOMAIN")
     SubElement(principal, "UserId").text = f"{domain}\\{getpass.getuser()}" if domain else getpass.getuser()
     SubElement(principal, "LogonType").text = "InteractiveToken"
-    SubElement(principal, "RunLevel").text = "LeastPrivilege"
+    import ctypes
+    is_admin = bool(ctypes.windll.shell32.IsUserAnAdmin()) if os.name == "nt" else False
+    SubElement(principal, "RunLevel").text = "HighestAvailable" if (getattr(sys, "frozen", False) or is_admin) else "LeastPrivilege"
     settings = SubElement(task, "Settings")
     SubElement(settings, "MultipleInstancesPolicy").text = "IgnoreNew"
     SubElement(settings, "DisallowStartIfOnBatteries").text = "false"
