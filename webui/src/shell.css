@@ -46,6 +46,87 @@ html[data-theme="dark"] .desktop-app {
   }
 }
 
+/* macOS Traffic Lights & Draggable Title Regions */
+.window-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 6px 6px;
+}
+
+.traffic-lights {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.traffic-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+html[data-theme="dark"] .traffic-btn {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.traffic-btn.is-close {
+  background: #ff5f57;
+  color: #4d0000;
+}
+
+.traffic-btn.is-min {
+  background: #febc2e;
+  color: #5c3a00;
+}
+
+.traffic-btn.is-max {
+  background: #28c840;
+  color: #004d10;
+}
+
+.traffic-btn svg {
+  width: 9px;
+  height: 9px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.traffic-lights:hover .traffic-btn svg,
+.traffic-btn:focus-visible svg {
+  opacity: 0.85;
+}
+
+.traffic-btn:hover {
+  filter: brightness(0.96);
+}
+
+.traffic-btn:active {
+  transform: scale(0.92);
+}
+
+.window-drag,
+.topbar-drag {
+  flex: 1 1 24px;
+  min-width: 18px;
+  align-self: stretch;
+  min-height: 22px;
+  cursor: default;
+}
+
 .desktop-brand,
 .nav-item {
   display: flex;

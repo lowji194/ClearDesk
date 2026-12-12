@@ -87,10 +87,8 @@ class Api(QuickApi, DiskApi, SystemApi, BackupApi):
         try:
             hwnd = self._win.native.Handle.ToInt32()
             dwm = ctypes.WinDLL("dwmapi")
-            for attr, v in ((20, int(theme == "dark")), (35, _ref(BG[theme])), (36, _ref(FG[theme]))):
+            for attr, v in ((20, int(theme == "dark")), (33, 2), (35, _ref(BG[theme])), (36, _ref(FG[theme]))):
                 dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(ctypes.c_int(v)), 4)
-            opt = (ctypes.c_uint * 2)(3, 3)
-            ctypes.WinDLL("uxtheme").SetWindowThemeAttribute(hwnd, 1, ctypes.byref(opt), 8)
             u = ctypes.WinDLL("user32")
             u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x27)
         except Exception:
@@ -113,7 +111,8 @@ def main():
     api = Api()
     t = api.theme()
     api._win = webview.create_window("ClearDesk", ("http://localhost:5173" if dev else _page()) + "#" + t, js_api=api,
-                                     width=1180, height=780, min_size=(900, 600), background_color=BG[t])
+                                     width=1180, height=780, min_size=(900, 600), frameless=True, easy_drag=False,
+                                     shadow=True, background_color=BG[t])
     api._win.events.shown += lambda: api._caption(api.theme())
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     webview.start(debug=dev, http_server=not dev, icon=os.path.join(base, "app-brand.ico") if IS_WIN else None)

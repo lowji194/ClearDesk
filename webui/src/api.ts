@@ -98,6 +98,7 @@ type Api = {
   health(): Promise<Health>;
   language(value?: "en" | "vi"): Promise<"en" | "vi">;
   theme(value?: string): Promise<string>;
+  window_action(action: "minimize" | "maximize" | "close"): Promise<{ maximized?: boolean }>;
   license_info(): Promise<LicenseInfo>;
   docker(): Promise<boolean>;
   docker_compact(): Promise<void>;

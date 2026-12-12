@@ -82,6 +82,47 @@ export default function App() {
     <div data-ui-style="macos-pastel-glass" className="desktop-app" data-page={page}>
       <div className="ui-shell desktop-shell">
         <aside className="ui-nav desktop-nav">
+          <div className="window-bar">
+            <div className="traffic-lights" role="group" aria-label={tr("Điều khiển cửa sổ")}>
+              <button
+                type="button"
+                className="traffic-btn is-close"
+                aria-label={tr("Đóng cửa sổ")}
+                title={tr("Đóng cửa sổ")}
+                onClick={() => api.window_action("close").catch(() => {})}
+              >
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M3.5 3.5l5 5M8.5 3.5l-5 5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="traffic-btn is-min"
+                aria-label={tr("Thu nhỏ cửa sổ")}
+                title={tr("Thu nhỏ cửa sổ")}
+                onClick={() => api.window_action("minimize").catch(() => {})}
+              >
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M2.75 6h6.5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="traffic-btn is-max"
+                aria-label={tr("Phóng to cửa sổ")}
+                title={tr("Phóng to cửa sổ")}
+                onClick={() => api.window_action("maximize").catch(() => {})}
+              >
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M3.3 8.7L8.7 3.3M5.4 3.3H8.7V6.6M6.6 8.7H3.3V5.4" />
+                </svg>
+              </button>
+            </div>
+            <div
+              className="window-drag pywebview-drag-region"
+              onDoubleClick={() => api.window_action("maximize").catch(() => {})}
+            />
+          </div>
           <button type="button" className="desktop-brand" onClick={() => go("home")}>
             <img className="brand-icon" src="./app-brand.png" width="32" height="32" alt="" />
             <span>ClearDesk</span>
@@ -109,6 +150,10 @@ export default function App() {
               {ActiveIcon && <ActiveIcon size={18} weight="duotone" className="text-[var(--tool-color,var(--ui-primary))]" aria-hidden="true" />}
               <span>{tr(title ?? "")}</span>
             </div>
+            <div
+              className="topbar-drag pywebview-drag-region"
+              onDoubleClick={() => api.window_action("maximize").catch(() => {})}
+            />
             <div className="topbar-controls">
               <button className="language-picker" type="button" role="switch"
                 aria-label="English / Tiếng Việt" aria-checked={language === "en"}

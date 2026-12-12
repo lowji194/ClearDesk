@@ -84,6 +84,39 @@ class SystemApi:
         if not webbrowser.open("https://theloi.io.vn/pay/"):
             raise OSError("Không mở được trang ủng hộ.")
 
+    def window_action(self, action):
+        if not self._win:
+            return {"maximized": False}
+        if action == "minimize":
+            self._win.minimize()
+            return {"maximized": False}
+        if action == "close":
+            self._win.destroy()
+            return {"maximized": False}
+        if action == "maximize":
+            native = getattr(self._win, "native", None)
+            if IS_WIN and native is not None:
+                try:
+                    import clr
+                    clr.AddReference("System.Windows.Forms")
+                    clr.AddReference("System.Drawing")
+                    import System.Windows.Forms as WF
+                    import System.Drawing as Drawing
+                    is_max = native.WindowState == WF.FormWindowState.Maximized
+                    if is_max:
+                        self._win.restore()
+                        native.MaximumSize = Drawing.Size(0, 0)
+                        return {"maximized": False}
+                    area = WF.Screen.FromControl(native).WorkingArea
+                    native.MaximumSize = Drawing.Size(area.Width, area.Height)
+                    self._win.maximize()
+                    return {"maximized": True}
+                except Exception:
+                    pass
+            self._win.maximize()
+            return {"maximized": True}
+        raise ValueError("Thao tác cửa sổ không hợp lệ.")
+
     def startup_list(self):
         self._startup = startup.items()
         return [startup.public(item, i) for i, item in enumerate(self._startup)]
