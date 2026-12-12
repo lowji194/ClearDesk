@@ -300,7 +300,117 @@ def index(root):
             for path in wroot.rglob("*") if path.is_file()}
 
 
-def backup(kind, destination, *, home=None, local=None, scratch=None, progress=None):
+def _list_matching_processes(kind):
+    """Return list of (pid, exe_name) matching the target app on Windows."""
+    if os.name != "nt":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    TH32CS_SNAPPROCESS = 0x00000002
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    MAX_LEN = 32768
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.POINTER(ctypes.c_ulong)),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if snap == wintypes.HANDLE(-1).value:
+        return []
+    self_pids = {0, 4, os.getpid()}
+    codex_names = {
+        "codex.exe",
+        "codex-code-mode-host.exe",
+        "codex-computer-use-swift.exe",
+        "codex-windows-sandbox-service.exe",
+    }
+    matches = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = k32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            pid = int(entry.th32ProcessID)
+            exe_name = entry.szExeFile
+            name_low = exe_name.lower()
+            if pid not in self_pids and name_low != "cleardesk.exe":
+                path_low = ""
+                hproc = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+                if hproc:
+                    try:
+                        buf = ctypes.create_unicode_buffer(MAX_LEN)
+                        size = wintypes.DWORD(MAX_LEN)
+                        if k32.QueryFullProcessImageNameW(hproc, 0, buf, ctypes.byref(size)):
+                            path_low = buf.value.lower()
+                    finally:
+                        k32.CloseHandle(hproc)
+                hit = False
+                if kind == "codex":
+                    hit = (name_low in codex_names) or ("\\openai.codex" in path_low)
+                elif kind == "agy":
+                    hit = (name_low == "antigravity.exe") or ("\\programs\\antigravity\\" in path_low)
+                if hit:
+                    matches.append((pid, exe_name))
+            ok = k32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snap)
+    return matches
+
+
+def stop_app_processes(kind):
+    """Gracefully close then force-terminate running target processes on Windows."""
+    if os.name != "nt":
+        return 0, 0, []
+    import ctypes
+    import subprocess
+
+    targets = _list_matching_processes(kind)
+    if not targets:
+        return 0, 0, []
+    seen_names = sorted({name for _, name in targets})
+    gui_names = {"chatgpt.exe", "codex.exe", "antigravity.exe"}
+    gui_pids = [pid for pid, name in targets if name.lower() in gui_names]
+    if gui_pids:
+        args = ["taskkill"]
+        for pid in gui_pids[:24]:
+            args.extend(["/PID", str(pid)])
+        try:
+            subprocess.run(args, capture_output=True, timeout=5, creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        time.sleep(0.9)
+    remaining = _list_matching_processes(kind)
+    if remaining:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        PROCESS_TERMINATE = 0x0001
+        SYNCHRONIZE = 0x00100000
+        for pid, _ in remaining:
+            hproc = k32.OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, False, pid)
+            if hproc:
+                try:
+                    k32.TerminateProcess(hproc, 0)
+                    k32.WaitForSingleObject(hproc, 600)
+                finally:
+                    k32.CloseHandle(hproc)
+        time.sleep(0.3)
+    still_alive = _list_matching_processes(kind)
+    closed = max(0, len(targets) - len(still_alive))
+    return closed, len(still_alive), seen_names
+
+
+def backup(kind, destination, *, home=None, local=None, scratch=None, progress=None, close_apps=False):
     home = home or Path.home()
     local = local or Path(os.environ["LOCALAPPDATA"])
     label, _ = DEFAULTS[kind]
@@ -326,6 +436,14 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
         })
 
     emit("prepare", 0.03, f"Khởi tạo lượt sao lưu {label}", detail=str(destination))
+    if close_apps:
+        closed, failed, names = stop_app_processes(kind)
+        if closed:
+            emit("prepare", 0.05, f"Đã đóng {closed} tiến trình {label} trước khi sao lưu", detail=", ".join(names), level="ok", log=True)
+        if failed:
+            emit("prepare", 0.05, f"Còn {failed} tiến trình {label} chưa thể đóng", detail=", ".join(names), level="warn", log=True)
+        if not closed and not failed:
+            emit("prepare", 0.05, f"Không có tiến trình {label} nào đang mở", level="info", log=True)
     destination = Path(os.path.abspath(destination)) if Path(destination).is_absolute() else Path(destination)
     if not destination.is_absolute() or not safe_tree(destination) or not destination.is_dir():
         raise ValueError("Chọn thư mục đích có sẵn và không chuyển hướng.")

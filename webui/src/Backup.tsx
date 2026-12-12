@@ -166,12 +166,12 @@ export default function Backup() {
         if (destination) update({ destination });
       } else if (action === "save") {
         const result = await api.backup_save(kind, profile.destination, profile.time, profile.enabled,
-          profile.frequency, profile.weekday, profile.monthday, profile.keep);
+          profile.frequency, profile.weekday, profile.monthday, profile.keep, !!profile.closeApps);
         if (!result.profile) throw new Error(result.error);
         setProfile(result.profile);
         setMessage(result.profile.enabled ? "Đã lưu lịch sao lưu." : "Đã lưu cấu hình và tắt lịch.");
       } else {
-        const result = await api.backup_run(kind, profile.destination, profile.keep);
+        const result = await api.backup_run(kind, profile.destination, profile.keep, !!profile.closeApps);
         setReport(result);
         if (result.error) throw new Error(result.error);
         setLive((cur) => cur ? {
@@ -253,6 +253,17 @@ export default function Backup() {
           {profile.keep > 0 && <p className="ui-muted">{text(
             "Chỉ xóa ZIP cũ cùng loại sau khi bản mới đầy đủ và đã kiểm chứng.",
             "Older ZIP files of this type are removed only after a complete backup passes verification.")}</p>}
+          <div className="backup-rule">
+            <label className="backup-toggle">
+              <input type="checkbox" checked={!!profile.closeApps} onChange={event => update({ closeApps: event.target.checked })} />
+              {kind === "codex"
+                ? text("Đóng Codex trước khi sao lưu", "Close Codex before backup")
+                : text("Đóng Antigravity trước khi sao lưu", "Close Antigravity before backup")}
+            </label>
+          </div>
+          {profile.closeApps && <p className="ui-muted">{kind === "codex"
+            ? text("Tự động đóng các tiến trình Codex Desktop trước khi quét để tránh khóa tệp.", "Automatically closes Codex Desktop processes before scanning to avoid file locks.")
+            : text("Lưu ý: sẽ đóng toàn bộ cửa sổ Antigravity và language server trước khi quét để tránh khóa DB.", "Note: closes all open Antigravity windows and language servers before scanning to avoid DB locks.")}</p>}
         </section>
         <section className="ui-card backup-schedule">
           <h2><CalendarBlank size={17} aria-hidden="true" />{text("Lịch chạy", "Schedule")}</h2>

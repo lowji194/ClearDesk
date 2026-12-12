@@ -76,15 +76,15 @@ export type BackupReport = { path?: string | null; error?: string; at?: string;
   sha256?: string; missing?: string[]; skipped?: number; sanitized?: number; removed?: number; retentionSkipped?: number };
 export type BackupFrequency = "daily" | "weekly" | "monthly";
 export type BackupProfile = { destination: string; time: string; enabled: boolean;
-  frequency: BackupFrequency; weekday: number; monthday: number; keep: number; last?: BackupReport | null };
+  frequency: BackupFrequency; weekday: number; monthday: number; keep: number; closeApps?: boolean; last?: BackupReport | null };
 
 export type LicenseInfo = { version: string; license: string; notices: string };
 
 type Api = {
   backup_profile(kind: BackupKind): Promise<BackupProfile>;
   backup_choose(): Promise<string | null>;
-  backup_save(kind: BackupKind, destination: string, time: string, enabled: boolean, frequency: BackupFrequency, weekday: number, monthday: number, keep: number): Promise<{ profile?: BackupProfile; error?: string }>;
-  backup_run(kind: BackupKind, destination: string, keep: number): Promise<BackupReport>;
+  backup_save(kind: BackupKind, destination: string, time: string, enabled: boolean, frequency: BackupFrequency, weekday: number, monthday: number, keep: number, closeApps: boolean): Promise<{ profile?: BackupProfile; error?: string }>;
+  backup_run(kind: BackupKind, destination: string, keep: number, closeApps?: boolean): Promise<BackupReport>;
   cleanup_scopes(kind: CleanupKind): Promise<CleanupScope[]>;
   cleanup_scan(kind: CleanupKind, ids: string[]): Promise<CleanupStats & { stopped: boolean; rows: CleanupRow[] }>;
   cleanup_cancel(): Promise<void>;

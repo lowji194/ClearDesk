@@ -16,7 +16,7 @@ from core import ai_backup
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 MONTHS = ("January", "February", "March", "April", "May", "June",
           "July", "August", "September", "October", "November", "December")
-OPTIONS = dict(frequency="daily", weekday=0, monthday=1, keep=0)
+OPTIONS = dict(frequency="daily", weekday=0, monthday=1, keep=0, closeApps=False)
 
 CONFIG = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ClearDesk" / "ai-backup"
 
@@ -111,7 +111,7 @@ def _configure_task(kind, time, enabled, frequency="daily", weekday=0, monthday=
         Path(stream.name).unlink(missing_ok=True)
 
 
-def save_profile(kind, destination, time, enabled, frequency, weekday, monthday, keep):
+def save_profile(kind, destination, time, enabled, frequency, weekday, monthday, keep, close_apps=False):
     old = profile(kind)
     path = Path(destination)
     if not path.is_absolute() or not ai_backup.safe_tree(path) or not path.is_dir():
@@ -124,7 +124,7 @@ def save_profile(kind, destination, time, enabled, frequency, weekday, monthday,
            for value, low, high in [(weekday, 0, 6), (monthday, 1, 28), (keep, 0, 999)]):
         raise ValueError("Ngày hoặc số bản giữ lại không hợp lệ.")
     new = dict(destination=str(path), time=time, enabled=bool(enabled),
-               frequency=frequency, weekday=weekday, monthday=monthday, keep=keep)
+               frequency=frequency, weekday=weekday, monthday=monthday, keep=keep, closeApps=bool(close_apps))
     _write(CONFIG / f"{kind}.json", new)
     try:
         _configure_task(kind, time, enabled, frequency, weekday, monthday)
@@ -135,7 +135,7 @@ def save_profile(kind, destination, time, enabled, frequency, weekday, monthday,
     return profile(kind)
 
 
-def run(kind, destination=None, keep=None, progress=None):
+def run(kind, destination=None, keep=None, progress=None, close_apps=None):
     import msvcrt
     CONFIG.mkdir(parents=True, exist_ok=True)
     with (CONFIG / f"{kind}.lock").open("a+b") as lock:
@@ -148,9 +148,10 @@ def run(kind, destination=None, keep=None, progress=None):
             try:
                 config = profile(kind)
                 keep = config["keep"] if keep is None else keep
+                close_apps = bool(config.get("closeApps", False)) if close_apps is None else bool(close_apps)
                 if type(keep) is not int or not 0 <= keep <= 999:
                     raise ValueError("Số bản giữ lại không hợp lệ.")
-                report = ai_backup.backup(kind, destination or config["destination"], progress=progress)
+                report = ai_backup.backup(kind, destination or config["destination"], progress=progress, close_apps=close_apps)
                 if report.get("complete") and report.get("verified") and report.get("path") and keep:
                     removed, skipped = ai_backup.prune_verified(kind, Path(report["path"]), keep)
                     report.update(removed=removed, retentionSkipped=skipped)
@@ -217,11 +218,11 @@ class BackupApi:
         choices = self._win.create_file_dialog(webview.FileDialog.FOLDER)
         return choices[0] if choices else None
 
-    def backup_save(self, kind, destination, time, enabled, frequency, weekday, monthday, keep):
+    def backup_save(self, kind, destination, time, enabled, frequency, weekday, monthday, keep, close_apps=False):
         try:
-            return {"profile": save_profile(kind, destination, time, enabled, frequency, weekday, monthday, keep)}
+            return {"profile": save_profile(kind, destination, time, enabled, frequency, weekday, monthday, keep, close_apps)}
         except (OSError, ValueError, KeyError) as error:
             return {"error": str(error)}
 
-    def backup_run(self, kind, destination, keep=0):
-        return run(kind, destination, keep, progress=lambda evt: self._emit({"t": "backup", "kind": kind, **evt}))
+    def backup_run(self, kind, destination, keep=0, close_apps=None):
+        return run(kind, destination, keep, progress=lambda evt: self._emit({"t": "backup", "kind": kind, **evt}), close_apps=close_apps)
