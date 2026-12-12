@@ -23,7 +23,6 @@ const BANK_ACC = "0963159294";
 const BANK_OWNER = "NGUYỄN THẾ LỢI";
 
 const methods = [
-  { label: "VietinBank · Nguyễn Thế Lợi", value: BANK_ACC },
   { label: "PayPal", value: "theloi194@gmail.com" },
   { label: "USDT · BNB Smart Chain (BEP20)", value: "0x51b43240b2f863a4c3697c710819814c8b39b158" },
 ];
