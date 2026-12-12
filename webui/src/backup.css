@@ -81,6 +81,11 @@ html[data-theme="dark"] .backup-step[data-state="active"] { color: #f9a8d4; }
 }
 html[data-theme="dark"] .backup-step[data-state="done"] { color: #6ee7b7; }
 .backup-step[data-state="done"] .backup-step-dot { background: #10b981; color: #ffffff; }
+.backup-step[data-state="error"] {
+  border-color: rgba(225, 29, 72, 0.35); background: rgba(225, 29, 72, 0.10); color: #be123c;
+}
+html[data-theme="dark"] .backup-step[data-state="error"] { color: #fda4af; }
+.backup-step[data-state="error"] .backup-step-dot { background: #e11d48; color: #ffffff; }
 
 .backup-bar-track {
   height: 7px; width: 100%; overflow: hidden; border-radius: 999px; background: rgba(100, 116, 139, 0.16);

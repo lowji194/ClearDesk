@@ -22,6 +22,19 @@ DEFAULTS = {"codex": ("Codex", r"E:\Onedrive\Codex"),
 EXCLUDED = re.compile(
     r"(^|[._-])(auth|cookies?|credential[s]?|secrets?|cache|crashes|daemon|presence|tasks|steps|chunks|"
     r"logs?|tmp|temp|lock|pid|backup[s]?|bak|sessions?|history|sqlite|state)([._-]|$)", re.I)
+EXCLUDED_DIRS = {"node_modules", ".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".next", ".nuxt"}
+
+
+def win_path(path):
+    """Add Windows extended-length prefix to bypass 260-char MAX_PATH."""
+    if os.name != "nt":
+        return path
+    s = os.path.abspath(os.fspath(path))
+    if s.startswith("\\\\?\\"):
+        return Path(s)
+    if s.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + s[2:])
+    return Path("\\\\?\\" + s)
 SAFE_TEXT = {".md", ".txt", ".toml", ".json", ".yaml", ".yml", ".py", ".js", ".ts",
              ".ps1", ".sh", ".cmd", ".bat", ".csv", ".pbtxt", ".xml", ".html", ".css"}
 SENSITIVE = re.compile(
@@ -127,7 +140,7 @@ def scrub(text, suffix):
 
 
 def plain(path):
-    info = path.lstat()
+    info = win_path(path).lstat()
     return not (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
@@ -141,20 +154,25 @@ def safe_tree(path):
 def files(root):
     if not safe_tree(root):
         return
-    if root.is_file():
+    wroot = win_path(root)
+    if wroot.is_file():
         yield root
         return
-    for parent, dirs, names in os.walk(root, onerror=lambda error: (_ for _ in ()).throw(error)):
+    for parent, dirs, names in os.walk(wroot, onerror=lambda error: (_ for _ in ()).throw(error)):
         folder = Path(parent)
-        dirs[:] = [name for name in dirs if not EXCLUDED.search(name) and safe_tree(folder / name)]
+        dirs[:] = [name for name in dirs if name.lower() not in EXCLUDED_DIRS and not EXCLUDED.search(name) and safe_tree(folder / name)]
         for name in names:
             path = folder / name
             if not EXCLUDED.search(name) and safe_tree(path) and path.is_file():
-                yield path
+                raw = os.fspath(path)
+                if os.name == "nt" and raw.startswith("\\\\?\\") and not raw.startswith("\\\\?\\UNC\\"):
+                    yield Path(raw[4:])
+                else:
+                    yield path
 
 
 def digest(path):
-    with path.open("rb") as stream:
+    with win_path(path).open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
@@ -224,36 +242,39 @@ def snapshot_database(source, target):
 
 
 def stage_file(source, target, relative):
-    target.parent.mkdir(parents=True, exist_ok=True)
+    wsource = win_path(source)
+    wtarget = win_path(target)
+    wtarget.parent.mkdir(parents=True, exist_ok=True)
     try:
         if relative == "antigravity/conversation_summaries.db":
             snapshot_database(source, target)
             return "snapshot-sqlite"
         if source.suffix.lower() not in SAFE_TEXT and source.name != "known_hosts":
             raise ValueError("unsupported or opaque format")
-        if source.stat().st_size > 64 * 1024 * 1024:
+        if wsource.stat().st_size > 64 * 1024 * 1024:
             raise ValueError("text exceeds inspection limit")
-        original = source.read_text(encoding="utf-8-sig")
+        original = wsource.read_text(encoding="utf-8-sig")
         cleaned = scrub(original, source.suffix.lower())
         if source.name == "codex9.py":
             compile(cleaned, str(source), "exec")
-        target.write_text(cleaned, encoding="utf-8")
+        wtarget.write_text(cleaned, encoding="utf-8")
         return "sanitized" if cleaned != original else "included"
     except Exception:
-        target.unlink(missing_ok=True)
+        wtarget.unlink(missing_ok=True)
         raise
 
 
 def write_csv(path, headers, rows):
-    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+    with win_path(path).open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(headers)
         writer.writerows(rows)
 
 
 def index(root):
-    return {path.relative_to(root).as_posix(): (path.stat().st_size, digest(path))
-            for path in root.rglob("*") if path.is_file()}
+    wroot = win_path(root)
+    return {path.relative_to(wroot).as_posix(): (path.stat().st_size, digest(path))
+            for path in wroot.rglob("*") if path.is_file()}
 
 
 def backup(kind, destination, *, home=None, local=None, scratch=None, progress=None):
@@ -288,7 +309,8 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
     for protected in (home / ".codex", home / ".agents", home / ".codex-9router", home / ".gemini", local / "SSHManagerMCP"):
         if destination.is_relative_to(protected):
             raise ValueError("Chọn thư mục đích nằm ngoài nguồn sao lưu.")
-    with tempfile.TemporaryDirectory(prefix="AI-Backup-", dir=scratch) as tmp:
+    tmp = tempfile.mkdtemp(prefix="AI-Backup-", dir=scratch)
+    try:
         work = Path(tmp)
         if work.is_relative_to(destination):
             raise ValueError("Thư mục tạm phải nằm ngoài đích lưu.")
@@ -314,7 +336,7 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                     emit("collect", base_ratio, f"Bỏ qua {name} ({type(error).__name__})", detail=name, level="warn", log=True)
                     continue
                 mapping.append((str(path), name, status))
-                fsize = (payload / name).stat().st_size
+                fsize = win_path(payload / name).stat().st_size
                 counts["files"] += 1
                 counts["bytes"] += fsize
                 group_bytes += fsize
@@ -372,28 +394,30 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
         archive = work / "backup.zip"
         emit("archive", 0.60, f"Đang nén {len(expected)} tệp vào ZIP…")
         sorted_expected = sorted(expected)
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zipped:
+        with zipfile.ZipFile(win_path(archive), "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zipped:
             for idx, name in enumerate(sorted_expected, 1):
-                zipped.write(payload / name, name)
+                zipped.write(win_path(payload / name), name)
                 ratio = 0.60 + 0.18 * (idx / max(1, len(sorted_expected)))
                 emit("archive", ratio, f"Đang nén ZIP ({idx}/{len(sorted_expected)})…", detail=name, log=False)
-        emit("archive", 0.78, f"Đã nén xong ZIP ({archive.stat().st_size:,} byte)", level="ok")
-        emit("verify", 0.80, "Đang giải nén thử và kiểm tra danh sách tệp trong ZIP…")
-        with zipfile.ZipFile(archive) as zipped:
+        archive_bytes = win_path(archive).stat().st_size
+        emit("archive", 0.78, f"Đã nén xong ZIP ({archive_bytes:,} byte)", level="ok")
+        emit("verify", 0.80, "Đang giải nén thử và đối chiếu SHA-256 trong ZIP…")
+        verified_map = {}
+        with zipfile.ZipFile(win_path(archive)) as zipped:
             if sorted(zipped.namelist()) != sorted_expected:
                 raise ValueError("Danh sách trong ZIP không khớp.")
-            checked = work / "verification"
             members = zipped.infolist()
             for idx, info in enumerate(members, 1):
-                zipped.extract(info, checked)
-                emit("verify", 0.80 + 0.08 * (idx / max(1, len(members))), f"Đang giải nén thử ({idx}/{len(members)})…", detail=info.filename, log=False)
-        emit("verify", 0.89, "Đang đối chiếu SHA-256 sau giải nén…")
-        if index(checked) != expected:
+                with zipped.open(info) as member:
+                    sha = hashlib.file_digest(member, "sha256").hexdigest()
+                verified_map[info.filename] = (info.file_size, sha)
+                emit("verify", 0.80 + 0.11 * (idx / max(1, len(members))), f"Đang kiểm chứng SHA-256 ({idx}/{len(members)})…", detail=info.filename, log=False)
+        if verified_map != expected:
             raise ValueError("SHA-256 sau giải nén không khớp.")
         archive_hash = digest(archive)
         emit("verify", 0.92, "Kiểm chứng toàn vẹn SHA-256 thành công", detail=archive_hash[:16] + "…", level="ok")
         result = dict(complete=complete, verified=True, files=len(data), bytes=total,
-                      compressed=archive.stat().st_size, sha256=archive_hash, missing=sorted(set(missing)),
+                      compressed=archive_bytes, sha256=archive_hash, missing=sorted(set(missing)),
                       sanitized=sum(row[2] == "sanitized" for row in mapping), skipped=len(issues))
         if kind == "agy" and not complete:
             emit("done", 1.0, "Sao lưu chưa đầy đủ — chưa xuất tệp ZIP ra thư mục đích.", level="warn")
@@ -406,7 +430,7 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
         handle, pending = tempfile.mkstemp(prefix=".ai-backup-", suffix=".partial", dir=destination)
         os.close(handle)
         try:
-            shutil.copyfile(archive, pending)
+            shutil.copyfile(win_path(archive), win_path(pending))
             if digest(Path(pending)) != archive_hash:
                 raise ValueError("SHA-256 tại đích không khớp.")
             os.rename(pending, final)
@@ -414,6 +438,8 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
             Path(pending).unlink(missing_ok=True)
         emit("publish", 0.97, f"Đã lưu và kiểm chứng tệp đích: {name}", detail=str(final), level="ok")
         return dict(result, path=str(final))
+    finally:
+        shutil.rmtree(win_path(tmp), ignore_errors=True)
 
 
 def prune_verified(kind, newest, keep):

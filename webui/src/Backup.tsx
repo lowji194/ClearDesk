@@ -67,6 +67,7 @@ export default function Backup() {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [logOpen, setLogOpen] = useState(true);
   const [elapsed, setElapsed] = useState(0);
+  const lastStepRef = useRef(0);
   const logSeq = useRef(0);
   const logEnd = useRef<HTMLDivElement>(null);
 
@@ -84,6 +85,9 @@ export default function Backup() {
     return listen((event) => {
       if (event.t !== "backup" || event.kind !== kind) return;
       const level = event.level ?? "info";
+      if (event.stage !== "error" && event.stage !== "done") {
+        lastStepRef.current = stepIndex(event.stage);
+      }
       setLive({
         stage: event.stage,
         ratio: event.ratio,
@@ -143,6 +147,7 @@ export default function Backup() {
     setMessage("");
     setError(false);
     if (action === "run") {
+      lastStepRef.current = 0;
       setLogs([]);
       setLogOpen(true);
       setLive({
@@ -332,9 +337,9 @@ export default function Backup() {
 
           <div className="backup-stepper" aria-label={text("Các bước sao lưu", "Backup steps")}>
             {STEPS.map((step, idx) => {
-              const isDone = live.stage === "done" || (activeStep > idx && live.stage !== "error");
+              const isDone = live.stage === "done" || (activeStep > idx && live.stage !== "error") || (live.stage === "error" && idx < lastStepRef.current);
               const isActive = busy === "run" && activeStep === idx;
-              const isErr = live.stage === "error" && activeStep === -1 && idx === stepIndex(live.stage);
+              const isErr = live.stage === "error" && idx === lastStepRef.current;
               return (
                 <div key={step.id} className="backup-step" data-state={isDone ? "done" : isActive ? "active" : isErr ? "error" : "pending"}>
                   <span className="backup-step-dot" aria-hidden="true">
