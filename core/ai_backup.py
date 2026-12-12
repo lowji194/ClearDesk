@@ -26,6 +26,9 @@ EXCLUDED_DIRS = {
     "node_modules", ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
     ".mypy_cache", ".next", ".nuxt", ".marketplace-plugin-source-staging",
     ".cache", "cache", "tmp", ".tmp", "dist", "build", "coverage", ".turbo",
+    "browser_sandbox", "code cache", "gpucache", "dawngraphitecache",
+    "dawnwebgpucache", "service worker", "session storage", "indexeddb",
+    "local storage", "cachestorage", "blob_storage", "shared dictionary",
 }
 
 
@@ -42,9 +45,10 @@ def win_path(path):
 SAFE_TEXT = {
     ".md", ".mdx", ".mdc", ".txt", ".toml", ".json", ".jsonc", ".yaml", ".yml",
     ".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx",
-    ".swift", ".vue", ".php", ".sql", ".ps1", ".sh", ".cmd", ".bat", ".csv",
-    ".pbtxt", ".xml", ".svg", ".html", ".css", ".scss", ".ini", ".cfg", ".conf",
-    ".gitignore", ".gitattributes", ".example", ".marker",
+    ".swift", ".vue", ".php", ".sql", ".go", ".mod", ".sum", ".ps1", ".sh",
+    ".cmd", ".bat", ".csv", ".pbtxt", ".xml", ".svg", ".html", ".css", ".scss",
+    ".ini", ".cfg", ".conf", ".webmanifest", ".service", ".ass", ".srt", ".vtt",
+    ".map", ".gitignore", ".gitattributes", ".example", ".marker",
 }
 SAFE_NAMES = {"known_hosts", "LICENSE", "NOTICE", "VERSION", "README", "CHANGELOG", "Makefile", "Dockerfile"}
 SAFE_ASSETS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf"}
@@ -226,8 +230,8 @@ def source_plan(kind, home, local):
         (gemini / "config" / item, item, False) for item in ("skills", "rules", "sidecars")
     ] + entries(gemini / "config", "config", ["config.json"], ["mcp_config.json"]) + entries(
         gemini / "antigravity", "antigravity",
-        ["conversations", "brain", "conversation_summaries.db", "antigravity_state.pbtxt",
-         "agyhub_summaries_proto.pb", "annotations", "plugin_data"], [])
+        ["brain", "antigravity_state.pbtxt"],
+        ["conversation_summaries.db", "conversations", "agyhub_summaries_proto.pb", "annotations", "plugin_data"])
 
 
 def snapshot_database(source, target):
@@ -475,8 +479,6 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                     issues.append((str(path), name, "excluded:" + ("unsupported-format" if is_unsupported else type(error).__name__)))
                     counts["skipped"] += 1
                     group_skipped += 1
-                    if required or kind == "agy" and name.startswith("antigravity/"):
-                        missing.append(name)
                     if is_unsupported:
                         emit("collect", base_ratio, f"Đang thu thập dữ liệu: {relative}", detail=name, log=False)
                     else:
@@ -505,8 +507,6 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                 skip_note = f", bỏ qua {group_skipped}" if group_skipped else ""
                 emit("collect", base_ratio, f"Xong nhóm {relative} ({count} tệp{skip_note})", detail=f"{group_bytes:,} byte", level="ok", log=True)
 
-        if kind == "codex":
-            missing.append("Bộ cài SSH Manager ngoài plugins/cache chưa được cấu hình")
         if not mapping:
             raise ValueError("Không tìm thấy dữ liệu đủ điều kiện để sao lưu.")
         emit("manifest", 0.50, f"Đang tạo bảng kê và băm SHA-256 ({counts['files']} tệp)…")
@@ -572,9 +572,6 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
         result = dict(complete=complete, verified=True, files=len(data), bytes=total,
                       compressed=archive_bytes, sha256=archive_hash, missing=sorted(set(missing)),
                       sanitized=sum(row[2] == "sanitized" for row in mapping), skipped=len(issues))
-        if kind == "agy" and not complete:
-            emit("done", 1.0, "Sao lưu chưa đầy đủ — chưa xuất tệp ZIP ra thư mục đích.", level="warn")
-            return dict(result, path=None)
         name = f"{label}-Backup-{stamp()}" + ("" if complete else "-Incomplete") + ".zip"
         final = destination / name
         if not safe_tree(destination):
