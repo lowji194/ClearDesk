@@ -42,6 +42,6 @@ npm run build --prefix webui
 .\.venv\Scripts\python.exe main.py
 ```
 
-## Bản quyền & Ghi nhận nền tảng
+## Bản quyền & Giấy phép
 
-ClearDesk được phát triển và tùy biến giao diện cùng các tính năng mở rộng (Tổng quan, Dọn dẹp Windows, Quản lý khởi động, Sao lưu AI, song ngữ VI/EN) **dựa trên nền tảng mã nguồn Kleaner**. Toàn văn giấy phép đính kèm trong [LICENSE](LICENSE) và có thể xem trực tiếp ngay trong ứng dụng qua mục **Giấy phép & Bản quyền**.
+ClearDesk do **Nguyễn Thế Lợi (TheLoi / lowji194)** phát triển cho Windows và phát hành theo **Giấy phép MIT**. Toàn văn giấy phép đính kèm trong [LICENSE](LICENSE) và có thể xem trực tiếp ngay trong ứng dụng qua mục **Giấy phép & Bản quyền**.

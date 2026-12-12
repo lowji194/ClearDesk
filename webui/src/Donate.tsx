@@ -1,14 +1,26 @@
 import { text, tr } from "./i18n";
 import { useState } from "react";
-import { ArrowSquareOut, Check, Copy, HandHeart, QrCode, X } from "@phosphor-icons/react";
+import {
+  ArrowSquareOut,
+  BowlFood,
+  Check,
+  Coffee,
+  Cookie,
+  Copy,
+  ForkKnife,
+  HandHeart,
+  QrCode,
+  Sparkle,
+  X,
+  type Icon,
+} from "@phosphor-icons/react";
 import Modal from "./ui/Modal";
 import Button from "./ui/Button";
 import { api } from "./api";
 
-const BANK_ID = "ICB";
+const BANK_BIN = "970415";
 const BANK_ACC = "0963159294";
 const BANK_OWNER = "NGUYỄN THẾ LỢI";
-const TRANSFER_NOTE = "Ung ho ClearDesk";
 
 const methods = [
   { label: "VietinBank · Nguyễn Thế Lợi", value: BANK_ACC },
@@ -16,24 +28,75 @@ const methods = [
   { label: "USDT · BNB Smart Chain (BEP20)", value: "0x51b43240b2f863a4c3697c710819814c8b39b158" },
 ];
 
-const AMOUNTS = [
-  { value: 0, labelVi: "Tuỳ ý", labelEn: "Custom" },
-  { value: 20000, labelVi: "20k", labelEn: "20k" },
-  { value: 50000, labelVi: "50k", labelEn: "50k" },
-  { value: 100000, labelVi: "100k", labelEn: "100k" },
-  { value: 500000, labelVi: "500k", labelEn: "500k" },
-] as const;
+type GiftPreset = {
+  id: string;
+  amount: number;
+  shortLabel: string;
+  titleVi: string;
+  titleEn: string;
+  memo: string;
+  Icon: Icon;
+};
+
+const PRESETS: GiftPreset[] = [
+  {
+    id: "banhmi",
+    amount: 10000,
+    shortLabel: "10k",
+    titleVi: "Mời cái bánh mì",
+    titleEn: "Buy a banh mi",
+    memo: "Moi cai banh mi ClearDesk",
+    Icon: Cookie,
+  },
+  {
+    id: "cafe",
+    amount: 25000,
+    shortLabel: "25k",
+    titleVi: "Mời cốc cà phê",
+    titleEn: "Buy a coffee",
+    memo: "Moi coc ca phe ClearDesk",
+    Icon: Coffee,
+  },
+  {
+    id: "pho",
+    amount: 50000,
+    shortLabel: "50k",
+    titleVi: "Mời bát phở",
+    titleEn: "Buy a bowl of pho",
+    memo: "Moi bat pho ClearDesk",
+    Icon: BowlFood,
+  },
+  {
+    id: "meal",
+    amount: 100000,
+    shortLabel: "100k",
+    titleVi: "Mời bữa ăn ngon",
+    titleEn: "Buy a nice meal",
+    memo: "Moi bua an ngon ClearDesk",
+    Icon: ForkKnife,
+  },
+  {
+    id: "custom",
+    amount: 0,
+    shortLabel: "Tuỳ ý",
+    titleVi: "Ủng hộ tuỳ tâm",
+    titleEn: "Custom amount",
+    memo: "Ung ho ClearDesk",
+    Icon: Sparkle,
+  },
+];
 
 export default function Donate() {
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState<number>(0);
+  const [selectedId, setSelectedId] = useState<string>("cafe");
   const [copiedValue, setCopiedValue] = useState("");
   const [message, setMessage] = useState("");
   const [qrFailed, setQrFailed] = useState(false);
 
-  const qrUrl = `https://img.vietqr.io/image/${BANK_ID}-${BANK_ACC}-qr_only.png?${
-    amount > 0 ? `amount=${amount}&` : ""
-  }addInfo=${encodeURIComponent(TRANSFER_NOTE)}`;
+  const preset = PRESETS.find((p) => p.id === selectedId) ?? PRESETS[1];
+  const qrUrl = `https://theloi.dev/tools/vietqr/api?bank=${BANK_BIN}&account=${BANK_ACC}${
+    preset.amount > 0 ? `&amount=${preset.amount}` : ""
+  }&memo=${encodeURIComponent(preset.memo)}&format=png`;
 
   const copy = (value: string) => {
     navigator.clipboard
@@ -65,10 +128,10 @@ export default function Donate() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-lg font-semibold tracking-tight">{tr("Ủng hộ TheLoi")}</h2>
-              <p className="mt-0.5 text-xs text-foreground/60">
+              <p className="mt-0.5 text-xs text-foreground/65">
                 {text(
-                  "Cảm ơn bạn đã sử dụng ClearDesk. Quét mã QR bên phải hoặc sao chép thông tin bên dưới.",
-                  "Thank you for using ClearDesk. Scan the QR code on the right or copy an account below.",
+                  "Nếu ClearDesk giúp máy bạn gọn gàng hơn, mời tác giả một món quà nhỏ nhé!",
+                  "If ClearDesk keeps your PC clean, treat the author to a small gift!",
                 )}
               </p>
             </div>
@@ -82,15 +145,51 @@ export default function Donate() {
             </button>
           </div>
 
-          <div className="mt-5 grid gap-5 md:grid-cols-[minmax(0,1.2fr)_230px]">
-            <div className="flex min-w-0 flex-col justify-between gap-4">
+          <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1.25fr)_236px]">
+            <div className="flex min-w-0 flex-col justify-between gap-3.5">
+              <div className="space-y-1.5">
+                <div className="text-xs font-semibold text-foreground/75">
+                  {text("Chọn lời mời qua VietQR", "Pick a gift via VietQR")}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  {PRESETS.map((item) => {
+                    const active = item.id === preset.id;
+                    const GiftIcon = item.Icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setQrFailed(false);
+                          setSelectedId(item.id);
+                        }}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-1.5 text-left text-xs transition-all ${
+                          active
+                            ? "border-rose-500/40 bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-sm"
+                            : "border-line bg-field/70 text-foreground/85 hover:border-rose-400/50 hover:bg-rose-500/8"
+                        }`}
+                      >
+                        <GiftIcon size={16} weight={active ? "fill" : "duotone"} className="shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 flex-1 font-semibold">
+                          {text(item.titleVi, item.titleEn)}
+                        </span>
+                        <span className={`shrink-0 tabular-nums font-bold ${active ? "text-white/95" : "text-rose-600 dark:text-rose-300"}`}>
+                          {item.amount > 0 ? `${item.amount.toLocaleString("vi-VN")}đ` : text("Tuỳ ý", "Custom")}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <ul className="divide-y divide-line rounded-xl border border-line bg-field/60 px-3.5">
                 {methods.map((method) => {
                   const isCopied = copiedValue === method.value;
                   return (
-                    <li key={method.label} className="flex items-center justify-between gap-3 py-3">
+                    <li key={method.label} className="flex items-center justify-between gap-3 py-2.5">
                       <div className="min-w-0">
-                        <div className="text-[13px] font-semibold">{method.label}</div>
+                        <div className="text-[12.5px] font-semibold">{method.label}</div>
                         <div className="mt-0.5 select-all break-all text-xs text-foreground/70">{method.value}</div>
                       </div>
                       <button
@@ -102,36 +201,15 @@ export default function Donate() {
                         onClick={() => copy(method.value)}
                       >
                         {isCopied ? (
-                          <Check size={16} weight="bold" className="text-ok" aria-hidden="true" />
+                          <Check size={15} weight="bold" className="text-ok" aria-hidden="true" />
                         ) : (
-                          <Copy size={16} aria-hidden="true" />
+                          <Copy size={15} aria-hidden="true" />
                         )}
                       </button>
                     </li>
                   );
                 })}
               </ul>
-
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-foreground/70">
-                  {text("Chọn nhanh mức ủng hộ VietQR", "Quick VietQR amount")}
-                </div>
-                <div className="filter-pills" data-tone="rose" role="group" aria-label={text("Mức ủng hộ", "Donation amount")}>
-                  {AMOUNTS.map((item) => (
-                    <button
-                      key={item.value}
-                      type="button"
-                      aria-pressed={amount === item.value}
-                      onClick={() => {
-                        setQrFailed(false);
-                        setAmount(item.value);
-                      }}
-                    >
-                      {text(item.labelVi, item.labelEn)}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button
@@ -151,12 +229,12 @@ export default function Donate() {
             </div>
 
             <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-3.5 text-slate-800 shadow-sm">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <QrCode size={15} weight="bold" className="text-[#0b63ce]" aria-hidden="true" />
+              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <QrCode size={15} weight="bold" className="text-rose-600" aria-hidden="true" />
                 <span>VietQR · VietinBank</span>
               </div>
               {qrFailed ? (
-                <div className="flex size-[186px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500">
+                <div className="flex size-[192px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500">
                   <p>
                     {text(
                       "Không tải được mã QR. Vui lòng kiểm tra mạng hoặc sao chép STK bên trái.",
@@ -165,7 +243,7 @@ export default function Donate() {
                   </p>
                   <button
                     type="button"
-                    className="mt-2 cursor-pointer font-semibold text-[#0b63ce] hover:underline"
+                    className="mt-2 cursor-pointer font-semibold text-rose-600 hover:underline"
                     onClick={() => setQrFailed(false)}
                   >
                     {text("Thử lại", "Retry")}
@@ -176,17 +254,20 @@ export default function Donate() {
                   key={qrUrl}
                   src={qrUrl}
                   alt={`VietQR VietinBank ${BANK_ACC}`}
-                  width={186}
-                  height={186}
-                  className="pop size-[186px] rounded-xl bg-white object-contain"
+                  width={192}
+                  height={192}
+                  className="pop size-[192px] rounded-xl bg-white object-contain"
                   onError={() => setQrFailed(true)}
                 />
               )}
-              <div className="mt-2.5 text-center leading-tight">
+              <div className="mt-2 text-center leading-tight">
                 <div className="text-xs font-bold tracking-wide text-slate-900">{BANK_OWNER}</div>
-                <div className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-500">
+                <div className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-600">
                   {BANK_ACC}
-                  {amount > 0 ? ` · ${amount.toLocaleString("vi-VN")}đ` : ""}
+                  {preset.amount > 0 ? ` · ${preset.amount.toLocaleString("vi-VN")}đ` : ""}
+                </div>
+                <div className="mt-1 rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                  {text(preset.titleVi, preset.titleEn)}
                 </div>
               </div>
             </div>

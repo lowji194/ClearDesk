@@ -1,6 +1,6 @@
 # ClearDesk trên Windows
 
-Thư mục này chứa mã nguồn của bản ClearDesk tùy biến. Tệp LICENSE ghi giấy phép của mã nguồn Kleaner được sử dụng trong dự án.
+Thư mục này chứa mã nguồn của ClearDesk. Tệp LICENSE ghi giấy phép MIT của dự án.
 
 ## Chạy từ mã nguồn
 

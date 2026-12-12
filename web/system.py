@@ -170,9 +170,9 @@ class SystemApi:
         candidates = []
         if base:
             candidates.append(os.path.join(base, "notices", bundled_name))
-        candidates.append(os.path.join(root, "notices", bundled_name))
         if root_name:
             candidates.append(os.path.join(root, root_name))
+        candidates.append(os.path.join(root, "notices", bundled_name))
         for path in candidates:
             try:
                 with open(path, encoding="utf-8-sig", errors="replace") as f:

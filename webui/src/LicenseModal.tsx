@@ -11,7 +11,7 @@ const STACK_SUMMARY = [
   "Tailwind CSS & Vite (MIT)",
   "Phosphor Icons (MIT)",
   "Google Sans Flex (SIL Open Font License 1.1)",
-  "psutil, send2trash & Windows API wrappers",
+  "Send2Trash & Windows API wrappers",
 ];
 
 export default function LicenseModal() {
@@ -66,7 +66,7 @@ export default function LicenseModal() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-semibold tracking-tight">
-                  {text("ClearDesk · Giấy phép & Bản quyền", "ClearDesk · License & Attribution")}
+                  {text("ClearDesk · Giấy phép & Bản quyền", "ClearDesk · License & Copyright")}
                 </h2>
                 {info?.version && (
                   <span className="ui-badge" data-tone="info">
@@ -76,8 +76,8 @@ export default function LicenseModal() {
               </div>
               <p className="mt-1 text-xs text-foreground/65">
                 {text(
-                  "ClearDesk được phát triển và tùy biến giao diện/chức năng dựa trên nền tảng Kleaner.",
-                  "ClearDesk is built and customized with its own interface and tools based on Kleaner.",
+                  "Bản quyền © 2026 Nguyễn Thế Lợi (TheLoi / lowji194) · Phát hành theo Giấy phép MIT.",
+                  "Copyright © 2026 Nguyen The Loi (TheLoi / lowji194) · Released under the MIT License.",
                 )}
               </p>
             </div>
@@ -100,7 +100,7 @@ export default function LicenseModal() {
                 aria-pressed={tab === "license"}
                 onClick={() => setTab("license")}
               >
-                {text("Giấy phép nền tảng (LICENSE)", "Base License (LICENSE)")}
+                {text("Giấy phép ClearDesk (MIT)", "ClearDesk License (MIT)")}
               </button>
               <button
                 type="button"
