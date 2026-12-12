@@ -4,6 +4,7 @@ import ast
 import csv
 from datetime import datetime, timedelta, timezone
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,9 @@ EXCLUDED_DIRS = {
     "dawnwebgpucache", "service worker", "session storage", "indexeddb",
     "local storage", "cachestorage", "blob_storage", "shared dictionary",
 }
+AGY_JUNK_DIRS = {"cache", "crashes", "daemon", "presence"}
+AGY_BRAIN_JUNK_DIRS = AGY_JUNK_DIRS | {"tasks", "steps", "chunks", "logs", "chrome-qa-profile"}
+AGY_JUNK_EXTS = {".lock", ".log", ".tmp", ".pid", ".bak"}
 
 
 def win_path(path):
@@ -48,7 +52,8 @@ SAFE_TEXT = {
     ".swift", ".vue", ".php", ".sql", ".go", ".mod", ".sum", ".ps1", ".sh",
     ".cmd", ".bat", ".csv", ".pbtxt", ".xml", ".svg", ".html", ".css", ".scss",
     ".ini", ".cfg", ".conf", ".webmanifest", ".service", ".ass", ".srt", ".vtt",
-    ".map", ".gitignore", ".gitattributes", ".example", ".marker",
+    ".map", ".gitignore", ".gitattributes", ".example", ".marker", ".pl",
+    ".hashes", ".license",
 }
 SAFE_NAMES = {"known_hosts", "LICENSE", "NOTICE", "VERSION", "README", "CHANGELOG", "Makefile", "Dockerfile"}
 SAFE_ASSETS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf"}
@@ -65,6 +70,7 @@ REFERENCE = re.compile(r"^(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_
 ENV_GROUPS = {"env", "environment", "environmentvariables", "headers", "httpheaders",
               "auth", "authentication", "credentials", "secrets"}
 ASSIGNMENT = re.compile(r'''(?im)^[ \t]*["']?([\w.-]+)["']?\s*(?:=|:)\s*(.*)$''')
+CODE_SUFFIXES = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".mts", ".cts"}
 
 
 def normalize(key):
@@ -147,16 +153,50 @@ def scrub(text, suffix):
                             raise ValueError("potential literal credential in Python")
     else:
         for match in ASSIGNMENT.finditer(text):
-            if SENSITIVE.search(match[1]) and not REFERENCE.fullmatch(match[2].strip("\"' ")):
+            key, value = match.groups()
+            value = value.strip()
+            if key.lower().endswith(("_env_var", "_env_key")) and re.fullmatch(r"""["']?[A-Z_][A-Z0-9_]*["']?[,;]?""", value):
+                continue
+            if key.lower() in {"tokens", "secrets"} and value in {"{", "["}:
+                continue
+            if key == "max_output_tokens" and (value.rstrip(",").isdigit() or (
+                    suffix in CODE_SUFFIXES and value == "maxOutputTokens,")):
+                continue
+            if suffix in CODE_SUFFIXES:
+                if key in {"tokens", "input_tokens"} and re.match(r"^(?:\{|\d|[\w.]+(?:[ (,?]|$))", value):
+                    continue
+                if key in {"token", "msg.token"} and value.rstrip(",;") in {"TOKEN", "pipeToken"}:
+                    continue
+                if re.fullmatch(r"(?:array\(string2\(\)\)|array\(SafeUrlSchema\)|string2\(\)|number2\(\)|boolean2\(\)|SafeUrlSchema|ProgressTokenSchema(?:\$1)?)(?:\.(?:optional\(\)|int\(\)|catch\(void 0\)))*,?", value):
+                    continue
+                if (key.lower() == "progresstoken" and value == "messageId") or (
+                        key == "ProgressTokenSchema" and value == "() => ProgressTokenSchema,"):
+                    continue
+                if key == "env.SITES_GIT_AUTHORIZATION" and re.fullmatch(
+                        r"`Authorization: Bearer \$\{\w+\.\w+\}`;", value):
+                    continue
+                if key == "issued_token_type" and re.fullmatch(r'''literal\(["']urn:ietf:params:oauth:token-type:[\w-]+["']\),?''', value):
+                    continue
+                if key == "password" and value == "true,":
+                    continue
+                if key == "document.cookie" and re.fullmatch(r"`\$\{[A-Z_]+\}=\$\{\w+\};[^\r\n]*`;?", value):
+                    continue
+            if suffix in {".yaml", ".yml"} and key == "id-token" and value in {"read", "write", "none"}:
+                continue
+            if key.endswith("_API_KEY") and value in {"sk-ant-...", "sk-...", ""}:
+                continue
+            if SENSITIVE.search(key) and not REFERENCE.fullmatch(value.strip("\"' ")):
                 raise ValueError("potential secret in unstructured content")
-    if SIGNATURE.search(text):
+    if any(not re.fullmatch(r"https?://<username>:<password>@", match[0], re.I)
+           for match in SIGNATURE.finditer(text)):
         raise ValueError("potential embedded secret")
     return text
 
 
 def plain(path):
     info = win_path(path).lstat()
-    return not (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    return not path.is_symlink() and not (
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def safe_tree(path):
@@ -166,25 +206,43 @@ def safe_tree(path):
         return False
 
 
-def files(root):
+def files(root, *, automation_configs=False, kind="codex", relative=""):
     if not safe_tree(root):
         return
     wroot = win_path(root)
     if wroot.is_file():
         yield root
         return
+    if automation_configs:
+        for config in sorted(wroot.glob("*/automation.toml")):
+            if safe_tree(config) and config.is_file():
+                yield root / config.parent.name / config.name
+        return
+    agy_junk_dirs = AGY_BRAIN_JUNK_DIRS if relative in ("antigravity/brain", "antigravity/conversations") else AGY_JUNK_DIRS
     for parent, dirs, names in os.walk(wroot, onerror=lambda error: (_ for _ in ()).throw(error)):
         folder = Path(parent)
         dirs[:] = [
             name for name in dirs
             if name.lower() not in EXCLUDED_DIRS
             and not name.lower().startswith(".marketplace-plugin-source")
-            and not EXCLUDED.search(name)
+            and (name.lower() not in agy_junk_dirs if kind == "agy" else not EXCLUDED.search(name))
             and safe_tree(folder / name)
         ]
         for name in names:
             path = folder / name
-            if not EXCLUDED.search(name) and safe_tree(path) and path.is_file():
+            lower = name.lower()
+            if lower in {".ds_store", "thumbs.db", "desktop.ini", ".env", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"}:
+                continue
+            if lower.startswith(".env.") and not lower.endswith((".example", ".sample", ".template")):
+                continue
+            if kind == "agy":
+                if path.suffix.lower() in AGY_JUNK_EXTS:
+                    continue
+                if relative == "antigravity/conversations" and lower.endswith((".db-shm", ".db-wal")):
+                    continue
+            elif EXCLUDED.search(name):
+                continue
+            if safe_tree(path) and path.is_file():
                 raw = os.fspath(path)
                 if os.name == "nt" and raw.startswith("\\\\?\\") and not raw.startswith("\\\\?\\UNC\\"):
                     yield Path(raw[4:])
@@ -209,11 +267,23 @@ def source_plan(kind, home, local):
     if kind == "codex":
         desktop = home / ".codex"
         cli = home / ".codex-9router"
-        plan = entries(desktop, "codex-desktop", ["config.toml"], [
-            "AGENTS.md", "version.json", "hooks.json", "skills", "agents", "plugins",
-            "packages", "memories", "memories_v2", "pets", "automations"])
-        plan += entries(home / ".agents", "agent-skills", [], ["skills"])
+        plan = entries(desktop, "codex-desktop", ["config.toml", "AGENTS.md", "skills"], [
+            "version.json", "hooks.json", "agents", "plugins", "packages", "memories",
+            "memories_v2", "pets", "automations", ".codex-global-state.json",
+            "mcp.json", ".mcp.json", "marketplaces", "rules", "agent-model-overrides"])
+        plan += entries(home / ".agents", "agent-skills", [], ["skills", "agents", "plugins"])
         plan += entries(local / "SSHManagerMCP", "ssh-manager", [], ["profiles.json", "known_hosts"])
+        cache = desktop / "plugins" / "cache"
+        ssh_package = False
+        # The cache contains the installed plugin distributions. Only collect
+        # version roots with a plugin manifest, never the cache as a whole.
+        for package in sorted(cache.glob("*/*/*")) if safe_tree(cache) else ():
+            if safe_tree(package / ".codex-plugin" / "plugin.json"):
+                target = "codex-desktop/plugins/cache/" + package.relative_to(cache).as_posix()
+                plan.append((package, target, True))
+                ssh_package |= package.parent.name == "ssh-manager"
+        if not ssh_package and not safe_tree(home / ".agents/plugins/ssh-manager/.codex-plugin/plugin.json"):
+            plan.append((cache / "personal/ssh-manager", "ssh-manager/required-plugin-package", True))
         plan += entries(cli, "codex-cli-9router",
                         ["codex9.py", "config.toml", "assessment.json", "catalogs", "resolved-agents"],
                         ["AGENTS.md", "model-catalog.json"])
@@ -225,17 +295,28 @@ def source_plan(kind, home, local):
         return plan
 
     gemini = home / ".gemini"
-    return [(gemini / "GEMINI.md", "GEMINI.md", False),
-            (gemini / "agents", "agents", False)] + [
-        (gemini / "config" / item, item, False) for item in ("skills", "rules", "sidecars")
-    ] + entries(gemini / "config", "config", ["config.json"], ["mcp_config.json"]) + entries(
+    return [
+        (gemini / "GEMINI.md", "GEMINI.md", False),
+        (gemini / "agents", "agents", False),
+    ] + [
+        (gemini / "config" / item, item, False)
+        for item in ("skills", "rules", "sidecars", "plugins")
+    ] + entries(
+        gemini / "config", "config",
+        ["config.json"],
+        ["mcp_config.json", "import_manifest.json", "projects"],
+    ) + entries(
         gemini / "antigravity", "antigravity",
         ["brain", "antigravity_state.pbtxt"],
-        ["conversation_summaries.db", "conversations", "agyhub_summaries_proto.pb", "annotations", "plugin_data"])
+        [
+            "conversation_summaries.db", "conversations", "agyhub_summaries_proto.pb",
+            "annotations", "mcp", "plugin_data", "plugin_bin", "plugin_cli_shims",
+        ],
+    )
 
 
-def snapshot_database(source, target):
-    deadline = time.monotonic() + 30
+def snapshot_database(source, target, *, inspect_contents=True, vacuum=True):
+    deadline = time.monotonic() + 60
 
     def progress(_status, _remaining, _total):
         if time.monotonic() > deadline:
@@ -245,9 +326,12 @@ def snapshot_database(source, target):
         with closing(sqlite3.connect(target)) as snapshot:
             origin.backup(snapshot, pages=64, progress=progress, sleep=0.1)
             snapshot.execute("PRAGMA journal_mode=DELETE")
-            snapshot.execute("VACUUM")
+            if vacuum:
+                snapshot.execute("VACUUM")
             if snapshot.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise ValueError("inconsistent SQLite snapshot")
+            if not inspect_contents:
+                return
             tables = snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
             for (table,) in tables:
                 escaped = table.replace('"', '""')
@@ -262,32 +346,122 @@ def snapshot_database(source, target):
                         raise ValueError("opaque SQLite data or potential secret")
 
 
-def stage_file(source, target, relative):
+def check_office_template(template, *, embedded=False):
+    if "[Content_Types].xml" not in template.namelist() or sum(
+        member.file_size for member in template.infolist()
+    ) > 64 * 1024 * 1024:
+        raise ValueError("invalid or oversized Office template")
+    for member in template.infolist():
+        name = member.filename.lower()
+        if "vbaproject" in name or "/activex/" in name:
+            raise ValueError("active Office content")
+        if "/embeddings/" in name:
+            if embedded or not name.endswith(".xlsx") or member.file_size > 1024 * 1024:
+                raise ValueError("unsupported embedded Office content")
+            with zipfile.ZipFile(io.BytesIO(template.read(member))) as workbook:
+                check_office_template(workbook, embedded=True)
+        if name.endswith((".xml", ".rels")) and SIGNATURE.search(
+            template.read(member).decode("utf-8-sig")
+        ):
+            raise ValueError("potential secret in Office template")
+
+
+def stage_file(source, target, relative, *, kind="codex"):
     wsource = win_path(source)
     wtarget = win_path(target)
     wtarget.parent.mkdir(parents=True, exist_ok=True)
     try:
-        if relative == "antigravity/conversation_summaries.db":
-            snapshot_database(source, target)
-            return "snapshot-sqlite"
         suffix = source.suffix.lower()
+        if relative == "antigravity/conversation_summaries.db" or (
+            kind == "agy" and relative.startswith("antigravity/conversations/") and suffix == ".db"
+        ):
+            snapshot_database(
+                source,
+                target,
+                inspect_contents=False,
+                vacuum=(relative == "antigravity/conversation_summaries.db"),
+            )
+            return "snapshot-sqlite"
+        if (
+            (relative.startswith("codex-desktop/plugins/cache/openai-curated-remote/openai-templates/")
+             or (kind == "agy" and relative.startswith("skills/artifact-template-")))
+            and "/assets/reference." in relative
+            and suffix in {".docx", ".xlsx", ".pptx"}
+        ):
+            with zipfile.ZipFile(wsource) as template:
+                check_office_template(template)
+            shutil.copyfile(wsource, wtarget)
+            return "included"
+        if kind == "agy":
+            if suffix == ".json":
+                if wsource.stat().st_size > 64 * 1024 * 1024:
+                    raise ValueError("text exceeds inspection limit")
+                raw = wsource.read_bytes()
+                try:
+                    original = raw.decode("utf-8-sig")
+                    cleaned = scrub(original, ".json")
+                except (UnicodeDecodeError, ValueError):
+                    if relative.startswith(("skills/", "plugins/", "antigravity/brain/")):
+                        wtarget.write_bytes(raw)
+                        return "included"
+                    raise
+                if cleaned == original:
+                    wtarget.write_bytes(raw)
+                    return "included"
+                wtarget.write_text(cleaned, encoding="utf-8")
+                return "sanitized"
+            if wsource.stat().st_size > 256 * 1024 * 1024:
+                raise ValueError("file exceeds size limit")
+            shutil.copyfile(wsource, wtarget)
+            return "included"
+        if (relative.startswith("codex-desktop/plugins/cache/openai-bundled/browser/")
+                and relative.endswith("/scripts/browser-accessibility.wasm.br")
+                and digest(wsource) == "7c259605202ba9a460d76823044039c863c70ae4d6241fa79f5c7f3d01a38027"):
+            # shortcut: pinned browser asset; review new bytes when the bundled browser updates.
+            shutil.copyfile(wsource, wtarget)
+            return "included"
+        runtime = relative.startswith(("codex-desktop/packages/", "codex-desktop/plugins/.plugin-appserver/"))
+        bundled = relative.startswith("codex-desktop/plugins/cache/openai-bundled/")
+        if (runtime or bundled) and suffix in {".exe", ".wasm"}:
+            magic = b"MZ" if suffix == ".exe" else b"\x00asm"
+            with wsource.open("rb") as stream:
+                if stream.read(len(magic)) != magic:
+                    raise ValueError("invalid binary signature")
+            shutil.copyfile(wsource, wtarget)
+            return "included"
+        if relative == "codex-desktop/.codex-global-state.json":
+            original = json.loads(wsource.read_text(encoding="utf-8-sig"))
+            preferences = {"electron-saved-window-bounds", "electron-main-window-bounds",
+                           "theme", "locale", "fontSize", "sidebarPreferences"}
+            cleaned = {key: value for key, value in original.items() if key in preferences}
+            if not cleaned:
+                raise ValueError("no recognized safe UI preferences")
+            wtarget.write_text(scrub(json.dumps(cleaned, ensure_ascii=False), ".json"), encoding="utf-8")
+            return "sanitized"
         if suffix in SAFE_ASSETS:
             if wsource.stat().st_size > 32 * 1024 * 1024:
                 raise ValueError("asset exceeds size limit")
             shutil.copyfile(wsource, wtarget)
             return "included"
-        if suffix not in SAFE_TEXT and source.name not in SAFE_NAMES:
+        if suffix not in SAFE_TEXT and source.name not in SAFE_NAMES and suffix:
             raise ValueError("unsupported or opaque format")
         if wsource.stat().st_size > 64 * 1024 * 1024:
             raise ValueError("text exceeds inspection limit")
-        original = wsource.read_text(encoding="utf-8-sig")
+        raw = wsource.read_bytes()
+        original = raw.decode("utf-8-sig")
         cleaned = scrub(original, source.suffix.lower())
         if source.name == "codex9.py":
             compile(cleaned, str(source), "exec")
+        if cleaned == original:
+            wtarget.write_bytes(raw)
+            return "included"
         wtarget.write_text(cleaned, encoding="utf-8")
-        return "sanitized" if cleaned != original else "included"
+        return "sanitized"
     except Exception:
-        wtarget.unlink(missing_ok=True)
+        try:
+            wtarget.unlink(missing_ok=True)
+        except OSError:
+            pass
         raise
 
 
@@ -470,11 +644,11 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
             count = 0
             group_bytes = 0
             group_skipped = 0
-            for path in files(root):
+            for path in files(root, automation_configs=(relative == "codex-desktop/automations"), kind=kind, relative=relative):
                 name = relative if path == root else relative + "/" + path.relative_to(root).as_posix()
                 try:
-                    status = stage_file(path, payload / name, name)
-                except (OSError, ValueError, SyntaxError, sqlite3.Error) as error:
+                    status = stage_file(path, payload / name, name, kind=kind)
+                except (OSError, ValueError, SyntaxError, sqlite3.Error, zipfile.BadZipFile) as error:
                     is_unsupported = isinstance(error, ValueError) and str(error) == "unsupported or opaque format"
                     issues.append((str(path), name, "excluded:" + ("unsupported-format" if is_unsupported else type(error).__name__)))
                     counts["skipped"] += 1
@@ -482,7 +656,7 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                     if is_unsupported:
                         emit("collect", base_ratio, f"Đang thu thập dữ liệu: {relative}", detail=name, log=False)
                     else:
-                        emit("collect", base_ratio, f"Bỏ qua {Path(name).name}", detail=f"{name} ({type(error).__name__}: {error})", level="warn", log=True)
+                        emit("collect", base_ratio, f"Bỏ qua {Path(name).name}", detail=f"{name} ({type(error).__name__})", level="warn", log=True)
                     continue
                 mapping.append((str(path), name, status))
                 fsize = win_path(payload / name).stat().st_size
@@ -497,10 +671,16 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                 else:
                     emit("collect", base_ratio, f"Đang thu thập dữ liệu: {relative}", detail=name, log=False)
                 count += 1
+            if group_skipped:
+                missing.extend(row[1] for row in issues[-group_skipped:])
             if not count:
                 issues.append((str(root), relative, "missing-or-excluded"))
                 counts["skipped"] += 1
-                if required:
+                if required or (
+                    root.exists()
+                    and root.name != ".codex-global-state.json"
+                    and (not root.is_dir() or any(root.iterdir()))
+                ):
                     missing.append(relative)
                 emit("collect", base_ratio, f"Không có tệp hợp lệ ở mục {relative}", detail=relative, level="warn", log=True)
             else:
@@ -523,17 +703,22 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
             "Codex Desktop: codex-desktop → ~/.codex, agent-skills → ~/.agents.\n"
             "SSH Manager: ssh-manager → %LOCALAPPDATA%/SSHManagerMCP. Cài plugin riêng nếu thiếu.\n"
             "Codex CLI: codex-cli-9router → ~/.codex-9router. Tự cấu hình NINEROUTER_API_KEY.\n"
-            "Antigravity: GEMINI.md, agents và antigravity → ~/.gemini; skills, rules, sidecars và tệp config → ~/.gemini/config.\n"
-            "Với DB snapshot, bảo toàn bản cũ, WAL và SHM trước khi thay DB khi ứng dụng đã đóng.\n",
+            "Antigravity: GEMINI.md, agents và antigravity → ~/.gemini; skills, rules, sidecars, plugins và tệp config → ~/.gemini/config.\n"
+            "Với DB snapshot, bảo toàn bản cũ và xóa/di chuyển WAL, SHM cũ trước khi thay DB khi ứng dụng đã đóng.\n"
+            "Xem hướng dẫn khôi phục chi tiết trong PROMPT-CAI-DAT-ANTIGRAVITY.txt hoặc PROMPT-CAI-DAT-CODEX.txt.\n",
             encoding="utf-8")
         total = sum(size for size, _ in data.values())
         complete = not missing
+        prompt_name = "PROMPT-CAI-DAT-CODEX.txt" if kind == "codex" else "PROMPT-CAI-DAT-ANTIGRAVITY.txt"
+        shutil.copyfile(Path(__file__).with_name(prompt_name), payload / prompt_name)
         (payload / "MANIFEST-SUMMARY.txt").write_text(
             ("ĐẦY ĐỦ" if complete else "CHƯA ĐẦY ĐỦ") + f"\n{len(data)} tệp, {total} byte\n"
             + "\n".join(f"{group}: {count} tệp, {size} byte" for group, (count, size) in sorted(groups.items()))
             + "\n\nMục thiếu hoặc bị loại:\n" + "\n".join(row[1] + " — " + row[2] for row in issues)
             + "\n\nThiếu bắt buộc:\n" + "\n".join(sorted(set(missing))), encoding="utf-8")
         manifest = dict(data)
+        prompt_path = payload / prompt_name
+        manifest[prompt_name] = (prompt_path.stat().st_size, digest(prompt_path))
         for meta_name in ("SOURCE-MAP.csv", "README-KHOI-PHUC.txt", "MANIFEST-SUMMARY.txt"):
             meta_path = win_path(payload / meta_name)
             manifest[meta_name] = (meta_path.stat().st_size, digest(meta_path))

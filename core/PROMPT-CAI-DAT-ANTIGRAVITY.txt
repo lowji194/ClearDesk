@@ -1,0 +1,19 @@
+Khôi phục Antigravity (skills, agents, plugins, MCP, cấu hình và dữ liệu phiên) trên máy Windows này từ gói sao lưu ClearDesk tôi cung cấp.
+
+1. Giải nén gói sao lưu vào một thư mục riêng. Kiểm tra toàn bộ đường dẫn, kích thước và mã băm SHA-256 theo VERIFY-SHA256.csv. Đọc MANIFEST-SUMMARY.txt và SOURCE-MAP.csv để xác định các mục đã làm sạch (sanitized), mục bị loại (nếu có) và đường dẫn gốc. Nếu gói chưa đầy đủ, báo rõ phần nào khôi phục được và phần nào cần bổ sung.
+2. Đóng hoàn toàn Antigravity (antigravity.exe) cùng các tiến trình language server, sidecar và trình duyệt liên quan trước khi chép dữ liệu. Sao lưu thư mục %USERPROFILE%\.gemini hiện có trên máy đích trước khi chép đè. Giữ nguyên thông tin xác thực và dữ liệu ngoài phạm vi nếu đang dùng.
+3. Khôi phục hướng dẫn, agents, skills, rules, sidecars và cấu hình cốt lõi:
+   - Chép GEMINI.md và agents/ vào %USERPROFILE%\.gemini\
+   - Chép skills/, rules/, sidecars/ vào %USERPROFILE%\.gemini\config\ (nếu %USERPROFILE%\.gemini\skills đang là junction trỏ tới %USERPROFILE%\.gemini\config\skills thì giữ nguyên junction, chỉ chép vào config\skills)
+   - Chép config/config.json, config/mcp_config.json, config/import_manifest.json và config/projects/ vào %USERPROFILE%\.gemini\config\
+   - Với các tệp JSON được đánh dấu sanitized trong SOURCE-MAP.csv (ví dụ mcp_config.json hoặc plugin_data), kiểm tra và điền lại API key, token, headers hoặc biến môi trường cần thiết.
+4. Khôi phục plugins và phụ thuộc:
+   - Chép plugins/ vào %USERPROFILE%\.gemini\config\plugins\
+   - Chép antigravity/plugin_data/, antigravity/plugin_bin/, antigravity/plugin_cli_shims/ vào %USERPROFILE%\.gemini\antigravity\
+   - Với các skill hoặc plugin Node.js/Python có package.json hoặc requirements.txt (ví dụ plugin demolab hoặc skill có thư mục scripts), chạy npm ci / npm install hoặc tạo lại môi trường ảo tại thư mục tương ứng để khôi phục node_modules/.venv.
+   - Kiểm tra đường dẫn tuyệt đối trong cấu hình plugin/shim nếu tên người dùng Windows thay đổi. Đăng nhập lại các tài khoản OAuth bên ngoài gói (Gmail, Canva, Google Workspace...).
+5. Khôi phục MCP và dữ liệu Antigravity cốt lõi:
+   - Chép antigravity/mcp/ vào %USERPROFILE%\.gemini\antigravity\mcp\ và rà soát lại config/mcp_config.json.
+   - Chép antigravity/brain/, antigravity/annotations/, antigravity/antigravity_state.pbtxt, antigravity/agyhub_summaries_proto.pb, antigravity/conversation_summaries.db và antigravity/conversations/ vào %USERPROFILE%\.gemini\antigravity\.
+   - Lưu ý SQLite snapshot: các tệp .db trong gói đã được snapshot độc lập; trước khi chép đè conversation_summaries.db hoặc conversations/*.db khi ứng dụng đã đóng, hãy di chuyển/xóa các tệp .db-wal và .db-shm cũ tương ứng trên máy đích để tránh xung đột nhật ký cũ.
+6. Mở lại Antigravity sau khi hoàn tất. Đối chiếu danh sách skills, agents, plugins, sidecars, rules và MCP với gói sao lưu. Thử kiểm tra trạng thái từng MCP cục bộ (không tạo thay đổi ngoài ý muốn trên dịch vụ từ xa) và báo cáo riêng: thành phần hoạt động bình thường, thành phần cần đăng nhập/nhập API key lại và thành phần cần cài thêm phụ thuộc.
