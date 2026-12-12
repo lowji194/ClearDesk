@@ -31,7 +31,6 @@ const methods = [
 type GiftPreset = {
   id: string;
   amount: number;
-  shortLabel: string;
   titleVi: string;
   titleEn: string;
   memo: string;
@@ -42,7 +41,6 @@ const PRESETS: GiftPreset[] = [
   {
     id: "banhmi",
     amount: 10000,
-    shortLabel: "10k",
     titleVi: "Mời cái bánh mì",
     titleEn: "Buy a banh mi",
     memo: "Moi cai banh mi ClearDesk",
@@ -51,7 +49,6 @@ const PRESETS: GiftPreset[] = [
   {
     id: "cafe",
     amount: 25000,
-    shortLabel: "25k",
     titleVi: "Mời cốc cà phê",
     titleEn: "Buy a coffee",
     memo: "Moi coc ca phe ClearDesk",
@@ -60,7 +57,6 @@ const PRESETS: GiftPreset[] = [
   {
     id: "pho",
     amount: 50000,
-    shortLabel: "50k",
     titleVi: "Mời bát phở",
     titleEn: "Buy a bowl of pho",
     memo: "Moi bat pho ClearDesk",
@@ -69,7 +65,6 @@ const PRESETS: GiftPreset[] = [
   {
     id: "meal",
     amount: 100000,
-    shortLabel: "100k",
     titleVi: "Mời bữa ăn ngon",
     titleEn: "Buy a nice meal",
     memo: "Moi bua an ngon ClearDesk",
@@ -78,7 +73,6 @@ const PRESETS: GiftPreset[] = [
   {
     id: "custom",
     amount: 0,
-    shortLabel: "Tuỳ ý",
     titleVi: "Ủng hộ tuỳ tâm",
     titleEn: "Custom amount",
     memo: "Ung ho ClearDesk",
@@ -86,17 +80,28 @@ const PRESETS: GiftPreset[] = [
   },
 ];
 
+const QR_STYLES = [
+  { id: "theloi", label: "TheLoi Studio", colors: ["#0b2559", "#0ea5e9"] },
+  { id: "minimal", label: "Minimal Light", colors: ["#0f172a", "#3b82f6"] },
+  { id: "emerald", label: "Emerald Mint", colors: ["#064e3b", "#10b981"] },
+  { id: "sunset", label: "Sunset Coral", colors: ["#881337", "#ea580c"] },
+  { id: "royal", label: "Royal Violet", colors: ["#4c1d95", "#db2777"] },
+] as const;
+
+type QrStyleId = (typeof QR_STYLES)[number]["id"];
+
 export default function Donate() {
   const [open, setOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string>("cafe");
+  const [qrStyle, setQrStyle] = useState<QrStyleId>("theloi");
   const [copiedValue, setCopiedValue] = useState("");
   const [message, setMessage] = useState("");
   const [qrFailed, setQrFailed] = useState(false);
 
   const preset = PRESETS.find((p) => p.id === selectedId) ?? PRESETS[1];
-  const qrUrl = `https://theloi.dev/tools/vietqr/api?bank=${BANK_BIN}&account=${BANK_ACC}${
+  const qrUrl = `https://theloi.io.vn/api/tools/vietqr?bank=${BANK_BIN}&account=${BANK_ACC}${
     preset.amount > 0 ? `&amount=${preset.amount}` : ""
-  }&memo=${encodeURIComponent(preset.memo)}&format=png`;
+  }&memo=${encodeURIComponent(preset.memo)}&format=png&style=${qrStyle}`;
 
   const copy = (value: string) => {
     navigator.clipboard
@@ -145,7 +150,7 @@ export default function Donate() {
             </button>
           </div>
 
-          <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1.25fr)_236px]">
+          <div className="mt-4 grid gap-5 md:grid-cols-[minmax(0,1.25fr)_242px]">
             <div className="flex min-w-0 flex-col justify-between gap-3.5">
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-foreground/75">
@@ -228,45 +233,70 @@ export default function Donate() {
               </div>
             </div>
 
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-white p-3.5 text-slate-800 shadow-sm">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                <QrCode size={15} weight="bold" className="text-rose-600" aria-hidden="true" />
-                <span>VietQR · VietinBank</span>
-              </div>
-              {qrFailed ? (
-                <div className="flex size-[192px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500">
-                  <p>
-                    {text(
-                      "Không tải được mã QR. Vui lòng kiểm tra mạng hoặc sao chép STK bên trái.",
-                      "Unable to load QR code. Check connection or copy account number.",
-                    )}
-                  </p>
-                  <button
-                    type="button"
-                    className="mt-2 cursor-pointer font-semibold text-rose-600 hover:underline"
-                    onClick={() => setQrFailed(false)}
-                  >
-                    {text("Thử lại", "Retry")}
-                  </button>
+            <div className="flex flex-col items-center justify-between rounded-2xl border border-slate-200/90 bg-white p-3.5 text-slate-800 shadow-sm">
+              <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-slate-700">
+                  <QrCode size={15} weight="bold" className="shrink-0 text-blue-600" aria-hidden="true" />
+                  <span>VietQR</span>
                 </div>
-              ) : (
-                <img
-                  key={qrUrl}
-                  src={qrUrl}
-                  alt={`VietQR VietinBank ${BANK_ACC}`}
-                  width={192}
-                  height={192}
-                  className="pop size-[192px] rounded-xl bg-white object-contain"
-                  onError={() => setQrFailed(true)}
-                />
-              )}
-              <div className="mt-2 text-center leading-tight">
+                <div className="flex items-center gap-1" role="group" aria-label={text("Kiểu mã QR", "QR style")}>
+                  {QR_STYLES.map((st) => (
+                    <button
+                      key={st.id}
+                      type="button"
+                      title={st.label}
+                      aria-label={st.label}
+                      aria-pressed={qrStyle === st.id}
+                      onClick={() => {
+                        setQrFailed(false);
+                        setQrStyle(st.id);
+                      }}
+                      className={`size-4 cursor-pointer rounded-full border transition-transform ${
+                        qrStyle === st.id ? "scale-115 border-slate-900 ring-2 ring-blue-500/35" : "border-slate-300 opacity-75 hover:opacity-100"
+                      }`}
+                      style={{ background: `linear-gradient(135deg, ${st.colors[0]} 50%, ${st.colors[1]} 50%)` }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="my-2 flex items-center justify-center">
+                {qrFailed ? (
+                  <div className="flex size-[196px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs text-slate-500">
+                    <p>
+                      {text(
+                        "Không tải được mã QR. Vui lòng kiểm tra mạng hoặc sao chép STK bên trái.",
+                        "Unable to load QR code. Check connection or copy account number.",
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      className="mt-2 cursor-pointer font-semibold text-blue-600 hover:underline"
+                      onClick={() => setQrFailed(false)}
+                    >
+                      {text("Thử lại", "Retry")}
+                    </button>
+                  </div>
+                ) : (
+                  <img
+                    key={qrUrl}
+                    src={qrUrl}
+                    alt={`VietQR VietinBank ${BANK_ACC}`}
+                    width={196}
+                    height={196}
+                    className="pop size-[196px] rounded-xl bg-white object-contain"
+                    onError={() => setQrFailed(true)}
+                  />
+                )}
+              </div>
+
+              <div className="w-full text-center leading-tight">
                 <div className="text-xs font-bold tracking-wide text-slate-900">{BANK_OWNER}</div>
                 <div className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-600">
                   {BANK_ACC}
                   {preset.amount > 0 ? ` · ${preset.amount.toLocaleString("vi-VN")}đ` : ""}
                 </div>
-                <div className="mt-1 rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                <div className="mt-1.5 inline-block rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
                   {text(preset.titleVi, preset.titleEn)}
                 </div>
               </div>
