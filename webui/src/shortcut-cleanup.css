@@ -1,0 +1,35 @@
+[data-ui-style].desktop-app .shortcut-workspace { padding: 0; overflow: hidden; }
+.shortcut-layout { display: grid; grid-template-columns: 12.5rem minmax(0, 1fr); }
+.shortcut-scopes { min-width: 0; padding: 14px 12px; background: var(--ui-neutral-bg); border-inline-end: 1px solid var(--ui-border); }
+.shortcut-scopes legend { float: left; width: 100%; margin-bottom: 8px; font-weight: 700; }
+.shortcut-scope { clear: both; display: flex; align-items: center; gap: 7px; min-height: 35px; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.shortcut-scope:hover { background: var(--ui-accent-soft); }
+.shortcut-scope svg { flex: none; color: var(--ui-primary); }
+.shortcut-workspace input[type="checkbox"] { flex: none; width: 16px; height: 16px; accent-color: var(--ui-primary); }
+.shortcut-results { min-width: 0; }
+.shortcut-results-heading { min-height: 48px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--ui-border); }
+.shortcut-results-heading h2 { font-size: .94rem; font-weight: 700; }
+.shortcut-filter-input { min-width: 180px; flex: 0 1 260px; min-height: 32px !important; padding: 4px 10px !important; font-size: .81rem !important; }
+.shortcut-table-wrap { overflow: auto; max-height: 44dvh; min-height: 212px; }
+.shortcut-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: .81rem; }
+.shortcut-table th, .shortcut-table td { text-align: start; padding: 7px 10px; border-bottom: 1px solid var(--ui-border); }
+.shortcut-table th { position: sticky; top: 0; background: var(--ui-neutral-bg); z-index: 1; font-weight: 650; }
+.shortcut-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shortcut-table tr:hover td { background: var(--ui-accent-soft); }
+.shortcut-table th:first-child { width: 36px; }
+.shortcut-table .shortcut-empty { white-space: normal; padding: 20px 12px; color: var(--ui-muted); }
+.shortcut-actions, .shortcut-pagination, .shortcut-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 12px; border-top: 1px solid var(--ui-border); }
+.shortcut-selection { flex: 1 1 140px; font-size: .81rem; }
+.shortcut-pagination { justify-content: end; }
+.shortcut-status { color: var(--ui-muted); font-size: .78rem; background: var(--ui-neutral-bg); min-height: 34px; }
+.shortcut-current { flex: 1 1 160px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shortcut-error { padding: 8px 12px; color: var(--ui-error); }
+.shortcut-ignore-list { max-height: 55vh; overflow: auto; }
+.shortcut-ignore-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }
+@media (max-width: 740px) {
+  .shortcut-layout { grid-template-columns: 1fr; }
+  .shortcut-scopes { border-inline-end: 0; border-bottom: 1px solid var(--ui-border); }
+  .shortcut-scope { clear: none; display: inline-flex; margin-inline-end: 8px; }
+}
+.cleanup-review { display: inline-block; margin-inline-start: 8px; padding: 1px 6px; border-radius: 5px; background: var(--ui-warning-bg); color: var(--ui-warning); font-size: .75rem; font-weight: 600; }
+.cleanup-backups { padding: 8px 12px; border-top: 1px solid var(--ui-border); overflow-wrap: anywhere; }

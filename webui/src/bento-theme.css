@@ -1,0 +1,181 @@
+[data-ui-style="macos-pastel-glass"] {
+  --ui-bg: #f6f8fc;
+  --ui-surface: #ffffff;
+  --ui-text: #1e293b;
+  --ui-muted: #475569;
+  --ui-primary: #0b63ce;
+  --ui-on-primary: #ffffff;
+  --ui-accent-soft: rgba(11, 99, 206, 0.10);
+  --ui-border: rgba(15, 23, 42, 0.08);
+  --ui-control-border: rgba(15, 23, 42, 0.16);
+  --ui-focus: #0b63ce;
+  --ui-radius: 16px;
+  --ui-shadow: 0 2px 10px rgba(30, 41, 59, 0.045), 0 12px 28px -18px rgba(30, 41, 59, 0.14);
+  --ui-font: "Google Sans Flex", "Segoe UI", system-ui, sans-serif;
+  --ui-gap: clamp(0.75rem, 1.4vw, 1.1rem);
+  --ui-pad: clamp(0.9rem, 2.2vw, 1.75rem);
+  --ui-success: #0f766e;
+  --ui-success-bg: #dcfce7;
+  --ui-warning: #9a3412;
+  --ui-warning-bg: #ffedd5;
+  --ui-error: #b91c1c;
+  --ui-error-bg: #fee2e2;
+  --ui-info: #0b63ce;
+  --ui-info-bg: #e0edff;
+  --ui-neutral: #334155;
+  --ui-neutral-bg: #eef2f7;
+  --ui-glass: rgba(255, 255, 255, 0.72);
+  --ui-glass-strong: rgba(255, 255, 255, 0.86);
+  --ui-glass-border: rgba(255, 255, 255, 0.82);
+  color: var(--ui-text);
+  font: 0.875rem/1.55 var(--ui-font);
+  overflow-wrap: anywhere;
+}
+
+html[data-theme="dark"] [data-ui-style="macos-pastel-glass"] {
+  --ui-bg: #111827;
+  --ui-surface: #172030;
+  --ui-text: #f1f5f9;
+  --ui-muted: #94a3b8;
+  --ui-primary: #58a6ff;
+  --ui-on-primary: #091526;
+  --ui-accent-soft: rgba(88, 166, 255, 0.15);
+  --ui-border: rgba(255, 255, 255, 0.09);
+  --ui-control-border: rgba(255, 255, 255, 0.18);
+  --ui-focus: #58a6ff;
+  --ui-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 14px 32px -18px rgba(0, 0, 0, 0.65);
+  --ui-success: #5eead4;
+  --ui-success-bg: rgba(15, 118, 110, 0.25);
+  --ui-warning: #fdba74;
+  --ui-warning-bg: rgba(154, 52, 18, 0.30);
+  --ui-error: #fca5a5;
+  --ui-error-bg: rgba(185, 28, 28, 0.28);
+  --ui-info: #7bb8ff;
+  --ui-info-bg: rgba(11, 99, 206, 0.26);
+  --ui-neutral: #cbd5e1;
+  --ui-neutral-bg: rgba(148, 163, 184, 0.16);
+  --ui-glass: rgba(18, 25, 39, 0.74);
+  --ui-glass-strong: rgba(21, 29, 45, 0.86);
+  --ui-glass-border: rgba(255, 255, 255, 0.10);
+}
+
+[data-ui-style="macos-pastel-glass"] :where(.ui-shell, .ui-main, .ui-nav, .ui-hero, .ui-grid, .ui-card, .ui-button, .ui-input, .ui-badge, .ui-state, .ui-table-wrap) {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100%;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-card {
+  padding: var(--ui-gap);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-shadow);
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-heading {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-muted {
+  color: var(--ui-muted);
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  margin-block: 0.75rem;
+}
+
+[data-ui-style="macos-pastel-glass"] :is(.ui-button, .ui-input) {
+  min-height: 36px;
+  max-width: 100%;
+  border: 1px solid var(--ui-control-border);
+  border-radius: 10px;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font: inherit;
+  padding: 6px 12px;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-button--primary {
+  background: var(--ui-primary);
+  color: var(--ui-on-primary);
+  border-color: var(--ui-primary);
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-button:not(:disabled):hover {
+  border-color: var(--ui-primary);
+  box-shadow: 0 2px 8px rgba(11, 99, 206, 0.14);
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-button--primary:not(:disabled):hover {
+  filter: brightness(1.06);
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-button:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-input::placeholder {
+  color: var(--ui-muted);
+  opacity: 0.8;
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-input:focus {
+  outline: none;
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--ui-accent-soft);
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ui-tone, var(--ui-neutral));
+  background: var(--ui-tone-bg, var(--ui-neutral-bg));
+}
+
+[data-ui-style="macos-pastel-glass"] .ui-badge[data-tone="success"] {
+  --ui-tone: var(--ui-success);
+  --ui-tone-bg: var(--ui-success-bg);
+}
+[data-ui-style="macos-pastel-glass"] .ui-badge[data-tone="warning"] {
+  --ui-tone: var(--ui-warning);
+  --ui-tone-bg: var(--ui-warning-bg);
+}
+[data-ui-style="macos-pastel-glass"] .ui-badge[data-tone="error"] {
+  --ui-tone: var(--ui-error);
+  --ui-tone-bg: var(--ui-error-bg);
+}
+[data-ui-style="macos-pastel-glass"] .ui-badge[data-tone="info"] {
+  --ui-tone: var(--ui-info);
+  --ui-tone-bg: var(--ui-info-bg);
+}

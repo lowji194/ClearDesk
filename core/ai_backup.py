@@ -1,0 +1,381 @@
+"""Verified, local Windows backups for the two supported AI applications."""
+
+import ast
+import csv
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+from contextlib import closing
+import sqlite3
+import stat
+import tempfile
+import time
+import zipfile
+
+VN = timezone(timedelta(hours=7))
+DEFAULTS = {"codex": ("Codex", r"E:\Onedrive\Codex"),
+            "agy": ("Antigravity", r"E:\DriveSync\AGY")}
+EXCLUDED = re.compile(
+    r"(^|[._-])(auth|cookies?|credential[s]?|secrets?|cache|crashes|daemon|presence|tasks|steps|chunks|"
+    r"logs?|tmp|temp|lock|pid|backup[s]?|bak|sessions?|history|sqlite|state)([._-]|$)", re.I)
+SAFE_TEXT = {".md", ".txt", ".toml", ".json", ".yaml", ".yml", ".py", ".js", ".ts",
+             ".ps1", ".sh", ".cmd", ".bat", ".csv", ".pbtxt", ".xml", ".html", ".css"}
+SENSITIVE = re.compile(
+    r'''(?ix)(?:api[_-]?key|token|pass(?:word|phrase|wd)|secret|cookie|authorization|private[_-]?key)'''
+)
+SIGNATURE = re.compile(
+    r'''(?ix)-----BEGIN\s+[^\r\n]*PRIVATE\s+KEY-----|\bBearer\s+[A-Za-z0-9._~-]{8,}|'''
+    r'''\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|AIza[A-Za-z0-9_-]{30,}|'''
+    r'''ya29\.[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)|'''
+    r'''[a-z][a-z0-9+.-]*://[^\s/"']+:[^\s/"']+@'''
+)
+REFERENCE = re.compile(r"^(?:\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*|%[A-Za-z_][A-Za-z0-9_]*%)$")
+ENV_GROUPS = {"env", "environment", "environmentvariables", "headers", "httpheaders",
+              "auth", "authentication", "credentials", "secrets"}
+ASSIGNMENT = re.compile(r'''(?im)^[ \t]*["']?([\w.-]+)["']?\s*(?:=|:)\s*(.*)$''')
+
+
+def normalize(key):
+    return re.sub(r"[^a-z0-9]", "", key.lower())
+
+
+def scrub(text, suffix):
+    if suffix == ".json":
+        def visit(value):
+            if isinstance(value, list):
+                return [visit(item) for item in value]
+            if not isinstance(value, dict):
+                return value
+            clean = {}
+            for key, item in value.items():
+                if normalize(key) in ENV_GROUPS:
+                    continue
+                if SENSITIVE.search(key):
+                    if isinstance(item, str) and REFERENCE.fullmatch(item):
+                        clean[key] = item
+                    elif key.lower().endswith(("_env_var", "_env_key")) and isinstance(item, str) and re.fullmatch(r"[A-Z_][A-Z0-9_]*", item):
+                        clean[key] = item
+                    continue
+                clean[key] = visit(item)
+            return clean
+
+        data = json.loads(text)
+        filtered = visit(data)
+        if filtered != data:
+            text = json.dumps(filtered, ensure_ascii=False, indent=2) + "\n"
+    elif suffix == ".toml":
+        import tomllib
+        tomllib.loads(text)
+        lines = []
+        environment = False
+        for line in text.splitlines(keepends=True):
+            section = re.match(r"^\s*\[+([^]]+)", line)
+            if section:
+                environment = any(normalize(part) in ENV_GROUPS for part in section[1].split("."))
+            match = ASSIGNMENT.match(line)
+            if environment:
+                continue
+            if match and (SENSITIVE.search(match[1]) or normalize(match[1]) in ENV_GROUPS):
+                value = match[2].strip().strip("\"'")
+                if not REFERENCE.fullmatch(value) and not (
+                    match[1].lower().endswith(("_env_var", "_env_key")) and re.fullmatch(r"[A-Z_][A-Z0-9_]*", value)
+                ):
+                    continue
+            lines.append(line)
+        text = "".join(lines)
+        remaining = tomllib.loads(text)
+        pending = [remaining]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, list):
+                pending.extend(node)
+            elif isinstance(node, dict):
+                for key, value in node.items():
+                    if normalize(key) in ENV_GROUPS:
+                        raise ValueError("nested environment or credential group")
+                    if SENSITIVE.search(key) and not (
+                        isinstance(value, str) and (REFERENCE.fullmatch(value) or (
+                            key.lower().endswith(("_env_var", "_env_key"))
+                            and re.fullmatch(r"[A-Z_][A-Z0-9_]*", value)
+                        ))
+                    ):
+                        raise ValueError("nested credential-like value")
+                    pending.append(value)
+    elif suffix == ".py":
+        tree = ast.parse(text)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and SENSITIVE.search(target.id) and not REFERENCE.fullmatch(node.value.value):
+                        raise ValueError("potential literal credential in Python")
+            if isinstance(node, ast.Dict):
+                for key, value in zip(node.keys, node.values):
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str) and SENSITIVE.search(key.value):
+                        if isinstance(value, ast.Constant) and isinstance(value.value, str) and not REFERENCE.fullmatch(value.value):
+                            raise ValueError("potential literal credential in Python")
+    else:
+        for match in ASSIGNMENT.finditer(text):
+            if SENSITIVE.search(match[1]) and not REFERENCE.fullmatch(match[2].strip("\"' ")):
+                raise ValueError("potential secret in unstructured content")
+    if SIGNATURE.search(text):
+        raise ValueError("potential embedded secret")
+    return text
+
+
+def plain(path):
+    info = path.lstat()
+    return not (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def safe_tree(path):
+    try:
+        return all(plain(item) for item in (path, *path.parents))
+    except OSError:
+        return False
+
+
+def files(root):
+    if not safe_tree(root):
+        return
+    if root.is_file():
+        yield root
+        return
+    for parent, dirs, names in os.walk(root, onerror=lambda error: (_ for _ in ()).throw(error)):
+        folder = Path(parent)
+        dirs[:] = [name for name in dirs if not EXCLUDED.search(name) and safe_tree(folder / name)]
+        for name in names:
+            path = folder / name
+            if not EXCLUDED.search(name) and safe_tree(path) and path.is_file():
+                yield path
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def stamp():
+    return datetime.now(VN).strftime("%Y-%m-%d_%H-%M-%S")
+
+
+def source_plan(kind, home, local):
+    def entries(root, base, requirements, options):
+        return [(root / item, base + "/" + item, True) for item in requirements] + [
+            (root / item, base + "/" + item, False) for item in options]
+
+    if kind == "codex":
+        desktop = home / ".codex"
+        cli = home / ".codex-9router"
+        plan = entries(desktop, "codex-desktop", ["config.toml"], [
+            "AGENTS.md", "version.json", "hooks.json", "skills", "agents", "plugins",
+            "packages", "memories", "memories_v2", "pets", "automations"])
+        plan += entries(home / ".agents", "agent-skills", [], ["skills"])
+        plan += entries(local / "SSHManagerMCP", "ssh-manager", [], ["profiles.json", "known_hosts"])
+        plan += entries(cli, "codex-cli-9router",
+                        ["codex9.py", "config.toml", "assessment.json", "catalogs", "resolved-agents"],
+                        ["AGENTS.md", "model-catalog.json"])
+        for prefix in ("launch", "normal", "strict"):
+            found = sorted(cli.glob(prefix + "*.config.toml")) if safe_tree(cli) else []
+            plan.extend((path, "codex-cli-9router/" + path.name, False) for path in found)
+            if not found:
+                plan.append((cli / (prefix + "*.config.toml"), "codex-cli-9router/" + prefix + "*.config.toml", False))
+        return plan
+
+    gemini = home / ".gemini"
+    return [(gemini / "GEMINI.md", "GEMINI.md", False),
+            (gemini / "agents", "agents", False)] + [
+        (gemini / "config" / item, item, False) for item in ("skills", "rules", "sidecars")
+    ] + entries(gemini / "config", "config", ["config.json"], ["mcp_config.json"]) + entries(
+        gemini / "antigravity", "antigravity",
+        ["conversations", "brain", "conversation_summaries.db", "antigravity_state.pbtxt",
+         "agyhub_summaries_proto.pb", "annotations", "plugin_data"], [])
+
+
+def snapshot_database(source, target):
+    deadline = time.monotonic() + 30
+
+    def progress(_status, _remaining, _total):
+        if time.monotonic() > deadline:
+            raise ValueError("database snapshot timed out")
+
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=3)) as origin:
+        with closing(sqlite3.connect(target)) as snapshot:
+            origin.backup(snapshot, pages=64, progress=progress, sleep=0.1)
+            snapshot.execute("PRAGMA journal_mode=DELETE")
+            snapshot.execute("VACUUM")
+            if snapshot.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise ValueError("inconsistent SQLite snapshot")
+            tables = snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+            for (table,) in tables:
+                escaped = table.replace('"', '""')
+                cursor = snapshot.execute(f'SELECT * FROM "{escaped}"')
+                if any(SENSITIVE.search(column[0]) for column in cursor.description):
+                    raise ValueError("credential-like SQLite column")
+                for row in cursor:
+                    if any(isinstance(value, bytes) and value or isinstance(value, str) and (
+                        SIGNATURE.search(value) or any(SENSITIVE.search(m[1]) for m in ASSIGNMENT.finditer(value))
+                        or re.search(r'"(?:api[_-]?key|token|password|secret|authorization|cookie)"\s*:', value, re.I)
+                    ) for value in row):
+                        raise ValueError("opaque SQLite data or potential secret")
+
+
+def stage_file(source, target, relative):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if relative == "antigravity/conversation_summaries.db":
+            snapshot_database(source, target)
+            return "snapshot-sqlite"
+        if source.suffix.lower() not in SAFE_TEXT and source.name != "known_hosts":
+            raise ValueError("unsupported or opaque format")
+        if source.stat().st_size > 64 * 1024 * 1024:
+            raise ValueError("text exceeds inspection limit")
+        original = source.read_text(encoding="utf-8-sig")
+        cleaned = scrub(original, source.suffix.lower())
+        if source.name == "codex9.py":
+            compile(cleaned, str(source), "exec")
+        target.write_text(cleaned, encoding="utf-8")
+        return "sanitized" if cleaned != original else "included"
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def write_csv(path, headers, rows):
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(headers)
+        writer.writerows(rows)
+
+
+def index(root):
+    return {path.relative_to(root).as_posix(): (path.stat().st_size, digest(path))
+            for path in root.rglob("*") if path.is_file()}
+
+
+def backup(kind, destination, *, home=None, local=None, scratch=None):
+    home = home or Path.home()
+    local = local or Path(os.environ["LOCALAPPDATA"])
+    label, _ = DEFAULTS[kind]
+    destination = Path(os.path.abspath(destination)) if Path(destination).is_absolute() else Path(destination)
+    if not destination.is_absolute() or not safe_tree(destination) or not destination.is_dir():
+        raise ValueError("Chọn thư mục đích có sẵn và không chuyển hướng.")
+    for protected in (home / ".codex", home / ".agents", home / ".codex-9router", home / ".gemini", local / "SSHManagerMCP"):
+        if destination.is_relative_to(protected):
+            raise ValueError("Chọn thư mục đích nằm ngoài nguồn sao lưu.")
+    with tempfile.TemporaryDirectory(prefix="AI-Backup-", dir=scratch) as tmp:
+        work = Path(tmp)
+        if work.is_relative_to(destination):
+            raise ValueError("Thư mục tạm phải nằm ngoài đích lưu.")
+        payload = work / "payload"
+        payload.mkdir()
+        mapping, issues = [], []
+        missing = []
+        for root, relative, required in source_plan(kind, home, local):
+            count = 0
+            for path in files(root):
+                name = relative if path == root else relative + "/" + path.relative_to(root).as_posix()
+                try:
+                    status = stage_file(path, payload / name, name)
+                except (OSError, ValueError, SyntaxError, sqlite3.Error) as error:
+                    issues.append((str(path), name, "excluded:" + type(error).__name__))
+                    if required or kind == "agy" and name.startswith("antigravity/"):
+                        missing.append(name)
+                    continue
+                mapping.append((str(path), name, status))
+                count += 1
+            if not count:
+                issues.append((str(root), relative, "missing-or-excluded"))
+                if required:
+                    missing.append(relative)
+
+        if kind == "codex":
+            missing.append("Bộ cài SSH Manager ngoài plugins/cache chưa được cấu hình")
+        if not mapping:
+            raise ValueError("Không tìm thấy dữ liệu đủ điều kiện để sao lưu.")
+        data = index(payload)
+        groups = {}
+        for name, (size, _) in data.items():
+            group = name.split("/")[0]
+            count, total = groups.get(group, (0, 0))
+            groups[group] = (count + 1, total + size)
+        write_csv(payload / "SOURCE-MAP.csv", ["source", "archive_path", "status"], mapping + issues)
+        (payload / "README-KHOI-PHUC.txt").write_text(
+            "Giải nén vào thư mục riêng, kiểm tra SOURCE-MAP.csv và đối chiếu SHA-256.\n"
+            "Đóng ứng dụng trước khi khôi phục. Sao lưu cấu hình hiện tại trước khi chép đè.\n"
+            "Codex Desktop: codex-desktop → ~/.codex, agent-skills → ~/.agents.\n"
+            "SSH Manager: ssh-manager → %LOCALAPPDATA%/SSHManagerMCP. Cài plugin riêng nếu thiếu.\n"
+            "Codex CLI: codex-cli-9router → ~/.codex-9router. Tự cấu hình NINEROUTER_API_KEY.\n"
+            "Antigravity: GEMINI.md, agents và antigravity → ~/.gemini; skills, rules, sidecars và tệp config → ~/.gemini/config.\n"
+            "Với DB snapshot, bảo toàn bản cũ, WAL và SHM trước khi thay DB khi ứng dụng đã đóng.\n",
+            encoding="utf-8")
+        total = sum(size for size, _ in data.values())
+        complete = not missing
+        (payload / "MANIFEST-SUMMARY.txt").write_text(
+            ("ĐẦY ĐỦ" if complete else "CHƯA ĐẦY ĐỦ") + f"\n{len(data)} tệp, {total} byte\n"
+            + "\n".join(f"{group}: {count} tệp, {size} byte" for group, (count, size) in sorted(groups.items()))
+            + "\n\nMục thiếu hoặc bị loại:\n" + "\n".join(row[1] + " — " + row[2] for row in issues)
+            + "\n\nThiếu bắt buộc:\n" + "\n".join(sorted(set(missing))), encoding="utf-8")
+        manifest = index(payload)
+        write_csv(payload / "VERIFY-SHA256.csv", ["archive_path", "bytes", "sha256"],
+                  [(name, size, sha) for name, (size, sha) in sorted(manifest.items())])
+        expected = index(payload)
+        archive = work / "backup.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zipped:
+            for name in sorted(expected):
+                zipped.write(payload / name, name)
+        with zipfile.ZipFile(archive) as zipped:
+            if sorted(zipped.namelist()) != sorted(expected):
+                raise ValueError("Danh sách trong ZIP không khớp.")
+            checked = work / "verification"
+            zipped.extractall(checked)
+        if index(checked) != expected:
+            raise ValueError("SHA-256 sau giải nén không khớp.")
+        archive_hash = digest(archive)
+        result = dict(complete=complete, verified=True, files=len(data), bytes=total,
+                      compressed=archive.stat().st_size, sha256=archive_hash, missing=sorted(set(missing)),
+                      sanitized=sum(row[2] == "sanitized" for row in mapping), skipped=len(issues))
+        if kind == "agy" and not complete:
+            return dict(result, path=None)
+        name = f"{label}-Backup-{stamp()}" + ("" if complete else "-Incomplete") + ".zip"
+        final = destination / name
+        if not safe_tree(destination):
+            raise ValueError("Đích lưu đã thay đổi.")
+        handle, pending = tempfile.mkstemp(prefix=".ai-backup-", suffix=".partial", dir=destination)
+        os.close(handle)
+        try:
+            shutil.copyfile(archive, pending)
+            if digest(Path(pending)) != archive_hash:
+                raise ValueError("SHA-256 tại đích không khớp.")
+            os.rename(pending, final)
+        finally:
+            Path(pending).unlink(missing_ok=True)
+        return dict(result, path=str(final))
+
+
+
+def prune_verified(kind, newest, keep):
+    """Keep the newly verified backup and the newest managed profiles up to keep."""
+    folder = newest.parent
+    if not safe_tree(newest) or not safe_tree(folder):
+        return 0, 1
+    label = DEFAULTS[kind][0]
+    pattern = re.compile(rf"{label}-Backup-\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}(?:-Incomplete)?\.zip")
+    try:
+        old = sorted((path for path in folder.iterdir() if path != newest and pattern.fullmatch(path.name)
+                      and safe_tree(path) and path.is_file()), reverse=True)
+    except OSError:
+        return 0, 1
+    removed = skipped = 0
+    for path in old[keep - 1:]:
+        try:
+            if not safe_tree(newest) or not safe_tree(path):
+                raise OSError()
+            path.unlink()
+            removed += 1
+        except OSError:
+            skipped += 1
+    return removed, skipped
