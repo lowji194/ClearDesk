@@ -21,5 +21,5 @@ Sau khi build giao diện, chạy các lệnh dưới đây tại thư mục Cle
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
 .\.venv\Scripts\python.exe tools/third-party-notices.py
-.\.venv\Scripts\python.exe -m PyInstaller --onefile --noconsole --name ClearDesk --icon app-brand.ico --add-data "app-brand.ico;." --add-data "webui/dist;webui/dist" --add-data "notices;notices" --add-data "compact_docker.bat;." --collect-all webview main.py
+.\.venv\Scripts\python.exe -m PyInstaller --onefile --noconsole --uac-admin --name ClearDesk --icon app-brand.ico --add-data "app-brand.ico;." --add-data "webui/dist;webui/dist" --add-data "notices;notices" --add-data "compact_docker.bat;." --collect-all webview main.py
 ```

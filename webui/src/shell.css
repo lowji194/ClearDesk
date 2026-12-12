@@ -345,9 +345,9 @@ html[data-theme="dark"] .language-picker {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: 10px 16px;
   margin-bottom: var(--ui-gap);
-  padding: 16px 20px;
+  padding: 13px 18px;
 }
 
 .dashboard-heading .ui-muted {
@@ -560,8 +560,8 @@ html[data-theme="dark"] .drive-total {
   align-items: center;
   column-gap: 11px;
   row-gap: 3px;
-  min-height: 80px;
-  padding: 12px 14px !important;
+  min-height: 70px;
+  padding: 10px 13px !important;
   text-align: start;
   cursor: pointer;
   background: linear-gradient(125deg, rgba(255, 255, 255, 0.88), color-mix(in srgb, var(--tool-soft, #e0f2fe) 38%, rgba(255, 255, 255, 0.78))) !important;

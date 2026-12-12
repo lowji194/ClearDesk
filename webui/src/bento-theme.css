@@ -12,8 +12,8 @@
   --ui-radius: 18px;
   --ui-shadow: 0 10px 30px -12px rgba(31, 48, 86, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   --ui-font: "Google Sans Flex", "Segoe UI", system-ui, sans-serif;
-  --ui-gap: clamp(0.75rem, 1.4vw, 1.1rem);
-  --ui-pad: clamp(0.9rem, 2.2vw, 1.75rem);
+  --ui-gap: clamp(0.6rem, 1.1vw, 0.85rem);
+  --ui-pad: clamp(0.75rem, 1.6vw, 1.25rem);
   --ui-success: #047857;
   --ui-success-bg: rgba(209, 250, 229, 0.88);
   --ui-warning: #b45309;

@@ -1,10 +1,10 @@
 import { getLanguage, setLanguage, tr } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Archive, Broom, ChartPieSlice, CircleNotch, HardDrives, House,
   Moon, Power, SquaresFour, Sun, TreeStructure, Wrench, type Icon,
 } from "@phosphor-icons/react";
-import { api } from "./api";
+import { api, type Health as HealthData } from "./api";
 import QuickClean from "./QuickClean";
 import Disk from "./Disk";
 import Apps from "./Apps";
@@ -41,11 +41,22 @@ export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [seen, setSeen] = useState<Set<Page>>(new Set(["home"]));
   const [theme, setTheme] = useState("");
+  const [healthData, setHealthData] = useState<HealthData | null>(null);
+  const [healthLoading, setHealthLoading] = useState(true);
   const busy = useBusy().split(",");
   const pick = (value: string) => {
     document.documentElement.dataset.theme = value;
     setTheme(value);
   };
+
+  const refreshHealth = useCallback(() => {
+    setHealthLoading(true);
+    api.health()
+      .then((data) => setHealthData(data))
+      .catch(() => {})
+      .finally(() => setHealthLoading(false));
+  }, []);
+
   useEffect(() => {
     api.theme().then(pick).catch(() => {});
     api.language().then(value => {
@@ -53,7 +64,9 @@ export default function App() {
       setLanguage(value);
       setUiLanguage(value);
     }).catch(() => {});
-  }, []);
+    refreshHealth();
+  }, [refreshHealth]);
+
   const go = (next: Page) => {
     setPage(next);
     setSeen(current => new Set(current).add(next));
@@ -123,7 +136,7 @@ export default function App() {
             {seen.has("cleanup") && pane("cleanup", <Maintenance />)}
             {seen.has("startup") && pane("startup", <Startup />)}
             {seen.has("backup") && pane("backup", <Backup />)}
-            {seen.has("health") && pane("health", <Health />)}
+            {pane("health", <Health data={healthData} loading={healthLoading} onRefresh={refreshHealth} />)}
           </div>
         </main>
       </div>

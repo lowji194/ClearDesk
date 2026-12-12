@@ -23,7 +23,7 @@ export default function Hero(p: {
   const busy = p.mode !== "idle";
 
   return (
-    <section className="card rise rounded-2xl p-6">
+    <section className="card rise rounded-2xl p-5">
       <div className="flex items-end justify-between gap-6">
         <div className="min-w-0">
           <BigNum label={label} bytes={p.mode === "scan" ? found : p.selSize} />
@@ -47,7 +47,7 @@ export default function Hero(p: {
         </div>
       </div>
 
-      <div className="mt-7 flex h-2.5 gap-[3px] overflow-hidden rounded-full bg-ink/[0.05]">
+      <div className="mt-4 flex h-2.5 gap-[3px] overflow-hidden rounded-full bg-ink/[0.05]">
         {p.mode === "clean" ? (
           <div className="rounded-full bg-accent transition-all duration-300" style={{ width: `${p.ratio * 100}%` }} />
         ) : (

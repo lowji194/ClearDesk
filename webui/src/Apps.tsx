@@ -64,7 +64,7 @@ export default function Apps() {
 
   return (
     <div className="app-page flex flex-col gap-3">
-      <section className="card rounded-2xl p-6">
+      <section className="card rounded-2xl p-5">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <BigNum label={tr("App lâu không dùng")} bytes={total} />

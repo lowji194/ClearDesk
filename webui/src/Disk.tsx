@@ -17,8 +17,6 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
   const [drives, setDrives] = useState<Drive[]>([]);
   const [root, setRoot] = useState("");
   const [os, setOs] = useState({ win: false, admin: false });
-  const [fast, setFast] = useState(false);
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState<"" | "scan" | "delete">("");
   const [status, setStatus] = useState("");
   const [info, setInfo] = useState<ScanDone | null>(null);
@@ -36,7 +34,6 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
     });
     api.fast_info().then((o) => {
       setOs(o);
-      setFast(o.admin);
     });
     return listen((e) => e.t === "disk" && setStatus(e.text));
   }, []);
@@ -68,7 +65,7 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
     setInfo(null);
     setStatus(tr("Đang quét..."));
     try {
-      const r = await api.disk_scan(root, fast && os.win);
+      const r = await api.disk_scan(root, os.admin && os.win);
       if (!r) return setStatus(tr("Đã dừng."));
       setSel({ deep: r.sel, tree: {} });
       const partial = await reload(r.root);
@@ -76,22 +73,11 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
       setStatus(partial ? tr("Một phần kết quả chưa tải được. Hãy phân tích lại.") :
         tr("{0} trong {1}s · đọc được {2} / đã dùng {3}", r.stopped ? tr("Đã dừng") : "Xong", Math.round(r.secs), fmt(r.scanned), fmt(r.used)));
     } catch {
-      setStatus(tr("Không phân tích được ổ này. Hãy thử lại hoặc tắt chế độ tăng tốc."));
+      setStatus(tr("Không phân tích được ổ này. Hãy thử lại."));
     } finally {
       setBusy("");
       markBusy(m, false);
     }
-  };
-
-  const toggleFast = async (v: boolean) => {
-    if (!v || os.admin) return setFast(v);
-    setAsking(true);
-    setStatus(tr("Đang chờ cấp quyền admin..."));
-    const ok = await api.elevate();
-    setAsking(false);
-    setOs((o) => ({ ...o, admin: ok }));
-    setFast(ok);
-    setStatus(ok ? tr("Đã bật tăng tốc.") : tr("Chưa được cấp quyền admin, vẫn quét cách thường."));
   };
 
   const cur = sel[mode];
@@ -178,15 +164,12 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
       </Button>
     </div>
   );
-  const scanStatus = (status || os.win) && (
+  const scanStatus = status && (
     <div className="disk-status">
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        {(busy || asking) && <CircleNotch size={15} className="shrink-0 animate-spin text-accent" />}
+        {busy && <CircleNotch size={15} className="shrink-0 animate-spin text-accent" />}
         <span role="status">{detailText(status)}</span>
       </span>
-      {os.win && <Checkbox checked={fast} onChange={toggleFast} disabled={!!busy || asking}>
-        <span className="text-sm text-foreground/75">{tr("Quét nhanh (quyền quản trị)")}</span>
-      </Checkbox>}
     </div>
   );
 
