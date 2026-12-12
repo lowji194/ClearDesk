@@ -22,7 +22,11 @@ DEFAULTS = {"codex": ("Codex", r"E:\Onedrive\Codex"),
 EXCLUDED = re.compile(
     r"(^|[._-])(auth|cookies?|credential[s]?|secrets?|cache|crashes|daemon|presence|tasks|steps|chunks|"
     r"logs?|tmp|temp|lock|pid|backup[s]?|bak|sessions?|history|sqlite|state)([._-]|$)", re.I)
-EXCLUDED_DIRS = {"node_modules", ".git", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".next", ".nuxt"}
+EXCLUDED_DIRS = {
+    "node_modules", ".git", ".venv", "venv", "__pycache__", ".pytest_cache",
+    ".mypy_cache", ".next", ".nuxt", ".marketplace-plugin-source-staging",
+    ".cache", "cache", "tmp", ".tmp", "dist", "build", "coverage", ".turbo",
+}
 
 
 def win_path(path):
@@ -35,8 +39,15 @@ def win_path(path):
     if s.startswith("\\\\"):
         return Path("\\\\?\\UNC\\" + s[2:])
     return Path("\\\\?\\" + s)
-SAFE_TEXT = {".md", ".txt", ".toml", ".json", ".yaml", ".yml", ".py", ".js", ".ts",
-             ".ps1", ".sh", ".cmd", ".bat", ".csv", ".pbtxt", ".xml", ".html", ".css"}
+SAFE_TEXT = {
+    ".md", ".mdx", ".mdc", ".txt", ".toml", ".json", ".jsonc", ".yaml", ".yml",
+    ".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx",
+    ".swift", ".vue", ".php", ".sql", ".ps1", ".sh", ".cmd", ".bat", ".csv",
+    ".pbtxt", ".xml", ".svg", ".html", ".css", ".scss", ".ini", ".cfg", ".conf",
+    ".gitignore", ".gitattributes", ".example", ".marker",
+}
+SAFE_NAMES = {"known_hosts", "LICENSE", "NOTICE", "VERSION", "README", "CHANGELOG", "Makefile", "Dockerfile"}
+SAFE_ASSETS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico", ".woff", ".woff2", ".ttf", ".otf"}
 SENSITIVE = re.compile(
     r'''(?ix)(?:api[_-]?key|token|pass(?:word|phrase|wd)|secret|cookie|authorization|private[_-]?key)'''
 )
@@ -160,7 +171,13 @@ def files(root):
         return
     for parent, dirs, names in os.walk(wroot, onerror=lambda error: (_ for _ in ()).throw(error)):
         folder = Path(parent)
-        dirs[:] = [name for name in dirs if name.lower() not in EXCLUDED_DIRS and not EXCLUDED.search(name) and safe_tree(folder / name)]
+        dirs[:] = [
+            name for name in dirs
+            if name.lower() not in EXCLUDED_DIRS
+            and not name.lower().startswith(".marketplace-plugin-source")
+            and not EXCLUDED.search(name)
+            and safe_tree(folder / name)
+        ]
         for name in names:
             path = folder / name
             if not EXCLUDED.search(name) and safe_tree(path) and path.is_file():
@@ -249,7 +266,13 @@ def stage_file(source, target, relative):
         if relative == "antigravity/conversation_summaries.db":
             snapshot_database(source, target)
             return "snapshot-sqlite"
-        if source.suffix.lower() not in SAFE_TEXT and source.name != "known_hosts":
+        suffix = source.suffix.lower()
+        if suffix in SAFE_ASSETS:
+            if wsource.stat().st_size > 32 * 1024 * 1024:
+                raise ValueError("asset exceeds size limit")
+            shutil.copyfile(wsource, wtarget)
+            return "included"
+        if suffix not in SAFE_TEXT and source.name not in SAFE_NAMES:
             raise ValueError("unsupported or opaque format")
         if wsource.stat().st_size > 64 * 1024 * 1024:
             raise ValueError("text exceeds inspection limit")
@@ -324,16 +347,22 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
             base_ratio = 0.08 + 0.40 * (idx / max(1, len(plan)))
             count = 0
             group_bytes = 0
+            group_skipped = 0
             for path in files(root):
                 name = relative if path == root else relative + "/" + path.relative_to(root).as_posix()
                 try:
                     status = stage_file(path, payload / name, name)
                 except (OSError, ValueError, SyntaxError, sqlite3.Error) as error:
-                    issues.append((str(path), name, "excluded:" + type(error).__name__))
+                    is_unsupported = isinstance(error, ValueError) and str(error) == "unsupported or opaque format"
+                    issues.append((str(path), name, "excluded:" + ("unsupported-format" if is_unsupported else type(error).__name__)))
                     counts["skipped"] += 1
+                    group_skipped += 1
                     if required or kind == "agy" and name.startswith("antigravity/"):
                         missing.append(name)
-                    emit("collect", base_ratio, f"Bỏ qua {name} ({type(error).__name__})", detail=name, level="warn", log=True)
+                    if is_unsupported:
+                        emit("collect", base_ratio, f"Đang thu thập dữ liệu: {relative}", detail=name, log=False)
+                    else:
+                        emit("collect", base_ratio, f"Bỏ qua {Path(name).name}", detail=f"{name} ({type(error).__name__}: {error})", level="warn", log=True)
                     continue
                 mapping.append((str(path), name, status))
                 fsize = win_path(payload / name).stat().st_size
@@ -342,9 +371,9 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                 group_bytes += fsize
                 if status == "sanitized":
                     counts["sanitized"] += 1
-                    emit("collect", base_ratio, f"Đã làm sạch thông tin nhạy cảm: {name}", detail=name, level="ok", log=True)
+                    emit("collect", base_ratio, f"Đã làm sạch: {Path(name).name}", detail=name, level="ok", log=True)
                 elif status == "snapshot-sqlite":
-                    emit("collect", base_ratio, f"Đã tạo snapshot SQLite an toàn: {name}", detail=name, level="ok", log=True)
+                    emit("collect", base_ratio, f"Đã tạo snapshot SQLite an toàn: {Path(name).name}", detail=name, level="ok", log=True)
                 else:
                     emit("collect", base_ratio, f"Đang thu thập dữ liệu: {relative}", detail=name, log=False)
                 count += 1
@@ -355,7 +384,8 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
                     missing.append(relative)
                 emit("collect", base_ratio, f"Không có tệp hợp lệ ở mục {relative}", detail=relative, level="warn", log=True)
             else:
-                emit("collect", base_ratio, f"Xong nhóm {relative} ({count} tệp)", detail=f"{group_bytes:,} byte", level="ok", log=True)
+                skip_note = f", bỏ qua {group_skipped}" if group_skipped else ""
+                emit("collect", base_ratio, f"Xong nhóm {relative} ({count} tệp{skip_note})", detail=f"{group_bytes:,} byte", level="ok", log=True)
 
         if kind == "codex":
             missing.append("Bộ cài SSH Manager ngoài plugins/cache chưa được cấu hình")

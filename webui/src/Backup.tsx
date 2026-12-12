@@ -69,7 +69,7 @@ export default function Backup() {
   const [elapsed, setElapsed] = useState(0);
   const lastStepRef = useRef(0);
   const logSeq = useRef(0);
-  const logEnd = useRef<HTMLDivElement>(null);
+  const logListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let current = true;
@@ -121,8 +121,9 @@ export default function Backup() {
   }, [busy]);
 
   useEffect(() => {
-    if (logOpen && busy === "run") {
-      logEnd.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const el = logListRef.current;
+    if (el && logOpen && busy === "run") {
+      el.scrollTop = el.scrollHeight;
     }
   }, [logs.length, logOpen, busy]);
 
@@ -290,7 +291,7 @@ export default function Backup() {
       </fieldset>}
       <div className="ui-card backup-actions">
         <p role="status" className={error ? "backup-error" : "ui-muted"}>
-          {busy === "run" ? (live?.message || text("Đang sao lưu và kiểm chứng…", "Backing up and verifying…")) :
+          {busy === "run" ? text("Đang sao lưu và kiểm chứng ở khung bên dưới…", "Backing up and verifying below…") :
             busy ? tr("Đang xử lý…") : tr(message)}
         </p>
         <Button variant="primary" tone="indigo" disabled={!profile || !!busy} icon={<FloppyDisk size={16} />} onClick={() => act("save")}>
@@ -314,7 +315,7 @@ export default function Backup() {
               ) : (
                 <CheckCircle size={18} weight="fill" className="text-ok" aria-hidden="true" />
               )}
-              <strong>{live.message}</strong>
+              <strong title={live.message}>{live.message}</strong>
             </div>
             <div className="backup-progress-meta">
               <span className="ui-badge" data-tone={busy === "run" ? "info" : live.level === "error" ? "error" : live.level === "warn" ? "warning" : "success"}>
@@ -375,7 +376,7 @@ export default function Backup() {
               <CaretDown size={14} className={`transition-transform ${logOpen ? "rotate-180" : ""}`} aria-hidden="true" />
             </button>
             {logOpen && (
-              <div className="backup-log-list" role="log" aria-live="polite">
+              <div ref={logListRef} className="backup-log-list" role="log" aria-live="polite">
                 {logs.map((entry) => {
                   const IconCmp = entry.level === "ok" ? CheckCircle : entry.level === "warn" ? Warning : entry.level === "error" ? XCircle : Info;
                   return (
@@ -389,7 +390,6 @@ export default function Backup() {
                     </div>
                   );
                 })}
-                <div ref={logEnd} />
               </div>
             )}
           </div>
