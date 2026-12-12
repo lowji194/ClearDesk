@@ -63,7 +63,7 @@ export default function Startup() {
         <div className="ui-toolbar">
           <input type="search" aria-label={tr("Tìm ứng dụng khởi động")} placeholder={tr("Tìm ứng dụng")}
             className="ui-input" value={query} onChange={event => setQuery(event.target.value)} />
-          <Button variant="secondary" icon={<ArrowsClockwise size={18} />} disabled={busy} onClick={refresh}>{tr("Làm mới")}</Button>
+          <Button variant="primary" tone="cyan" icon={<ArrowsClockwise size={18} />} disabled={busy} onClick={refresh}>{tr("Làm mới")}</Button>
         </div>
         <p role="status" className={error ? "text-[var(--bad)]" : "ui-muted"}>
           {busy ? tr("Đang đọc mục khởi động…") : tr(message) || (visible ? tr("{0} mục", visible.length) : "")}
@@ -84,9 +84,9 @@ export default function Startup() {
               {item.enabled === null ? tr("Chưa rõ") : item.enabled ? tr("Đang bật") : tr("Đang tắt")}
             </span>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" icon={<Power size={17} />} disabled={busy || !item.canToggle}
+              <Button variant="secondary" tone={item.enabled ? "amber" : "emerald"} icon={<Power size={17} />} disabled={busy || !item.canToggle}
                 onClick={() => change(item, item.enabled ? "disable" : "enable")}>{item.enabled ? tr("Tắt") : tr("Bật")}</Button>
-              <Button variant="secondary" icon={<Trash size={17} />} disabled={busy || !item.canDelete}
+              <Button variant="secondary" tone="rose" icon={<Trash size={17} />} disabled={busy || !item.canDelete}
                 onClick={() => change(item, "delete")}>{tr("Xóa")}</Button>
             </div>
           </li>

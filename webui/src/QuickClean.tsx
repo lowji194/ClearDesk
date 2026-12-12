@@ -127,7 +127,7 @@ export default function QuickClean() {
           <span className="font-medium">{tr("Chọn tất cả")}</span>
         </Checkbox>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="filter-pills" role="group" aria-label={text("Lọc danh mục", "Filter categories")}>
+          <div className="filter-pills" data-tone="teal" role="group" aria-label={text("Lọc danh mục", "Filter categories")}>
             <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
               {text("Tất cả", "All")}
             </button>
@@ -139,11 +139,11 @@ export default function QuickClean() {
             </button>
           </div>
           {docker && (
-            <Button variant="ghost" onClick={compactDocker}>
+            <Button variant="secondary" tone="cyan" onClick={compactDocker}>
               {tr("Thu nhỏ Docker")}
             </Button>
           )}
-          <Button variant="ghost" onClick={() => setSel(defaults(cats))}>
+          <Button variant="secondary" tone="violet" onClick={() => setSel(defaults(cats))}>
             {tr("Mặc định")}
           </Button>
         </div>

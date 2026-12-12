@@ -21,7 +21,7 @@ export default function Maintenance() {
       <header className="ui-card space-y-3">
         <h1 className="ui-heading">{tr("Dọn dẹp Windows")}</h1>
         {win === false ? <p>{tr("Tính năng này dành cho Windows.")}</p> : (
-          <div className="filter-pills" aria-label={tr("Công cụ dọn dẹp")}>
+          <div className="filter-pills" data-tone="amber" aria-label={tr("Công cụ dọn dẹp")}>
             {categories.map(([id, text, Icon]) => (
               <button key={id} type="button" aria-pressed={kind === id} disabled={busy}
                 className="inline-flex items-center gap-2"

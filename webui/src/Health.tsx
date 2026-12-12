@@ -51,7 +51,7 @@ function DiskCard({ d, h, asking, onElevate }: { d: Disk; h: H; asking: boolean;
         <div className="mt-4 flex items-center justify-between gap-4 text-sm text-foreground/50">
           <span>{note}</span>
           {h.os === "win32" && !h.admin && (
-            <Button variant="secondary" loading={asking} icon={<ShieldCheck size={18} weight="fill" />} onClick={onElevate}>
+            <Button variant="primary" tone="amber" loading={asking} icon={<ShieldCheck size={18} weight="fill" />} onClick={onElevate}>
               {tr("Cấp quyền admin")}
             </Button>
           )}
@@ -86,7 +86,7 @@ export default function Health() {
     <div className="app-page flex flex-col gap-3">
       <div className="flex items-center justify-between px-1">
         <h2 className="text-[15px] font-semibold">{tr("Ổ cứng")}</h2>
-        <Button variant="secondary" icon={<ArrowsClockwise size={18} weight="bold" />} disabled={!h} onClick={load}>
+        <Button variant="primary" tone="teal" icon={<ArrowsClockwise size={18} weight="bold" />} disabled={!h} onClick={load}>
           {tr("Làm mới")}
         </Button>
       </div>

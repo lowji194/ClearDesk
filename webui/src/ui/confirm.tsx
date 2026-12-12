@@ -48,11 +48,12 @@ export function ConfirmHost() {
         </label>
       )}
       <div className="mt-6 flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => close(false)}>
+        <Button variant="secondary" tone="slate" onClick={() => close(false)}>
           {tr("Huỷ")}
         </Button>
         <Button
           variant={o.danger ? "danger" : "primary"}
+          tone={o.danger ? "rose" : "emerald"}
           disabled={!ready}
           onClick={() => close(true)}
           autoFocus={!o.require}

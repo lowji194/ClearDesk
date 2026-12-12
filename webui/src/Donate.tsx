@@ -50,7 +50,7 @@ export default function Donate() {
     <>
       <button
         type="button"
-        className="nav-item"
+        className="nav-item donate-nav-btn"
         onClick={() => {
           setMessage("");
           setQrFailed(false);
@@ -97,6 +97,7 @@ export default function Donate() {
                         type="button"
                         className="desk-button shrink-0"
                         data-variant="secondary"
+                        data-tone={isCopied ? "emerald" : "teal"}
                         aria-label={tr("Sao chép {0}", method.label)}
                         onClick={() => copy(method.value)}
                       >
@@ -115,7 +116,7 @@ export default function Donate() {
                 <div className="text-xs font-semibold text-foreground/70">
                   {text("Chọn nhanh mức ủng hộ VietQR", "Quick VietQR amount")}
                 </div>
-                <div className="filter-pills" role="group" aria-label={text("Mức ủng hộ", "Donation amount")}>
+                <div className="filter-pills" data-tone="rose" role="group" aria-label={text("Mức ủng hộ", "Donation amount")}>
                   {AMOUNTS.map((item) => (
                     <button
                       key={item.value}
@@ -135,6 +136,7 @@ export default function Donate() {
               <div className="flex flex-wrap items-center gap-3">
                 <Button
                   variant="primary"
+                  tone="pink"
                   onClick={() =>
                     api.open_support().catch(() => setMessage(tr("Không mở được trang ủng hộ.")))
                   }

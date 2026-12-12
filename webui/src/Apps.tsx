@@ -72,7 +72,7 @@ export default function Apps() {
               {list ? tr("{0} app trên 60 ngày chưa mở", list.length) : tr("Đang đọc danh sách app...")}
             </div>
           </div>
-          <Button variant="secondary" icon={<ArrowsClockwise size={17} weight="bold" />} disabled={!list} onClick={load}>
+          <Button variant="primary" tone="cyan" icon={<ArrowsClockwise size={17} weight="bold" />} disabled={!list} onClick={load}>
             {tr("Làm mới")}
           </Button>
         </div>
@@ -115,7 +115,7 @@ export default function Apps() {
                 <div className="truncate text-xs text-foreground/50">{ago(a.last)}</div>
               </div>
               <span className="w-24 text-right font-medium tabular-nums">{a.size ? fmt(a.size) : "—"}</span>
-              <Button variant="secondary" onClick={() => remove(a)}>
+              <Button variant="secondary" tone="rose" onClick={() => remove(a)}>
                 {tr("Gỡ")}
               </Button>
             </div>

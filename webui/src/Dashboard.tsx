@@ -39,10 +39,10 @@ export default function Dashboard({ open, openDrive }: {
           <p className="ui-muted">{tr("Dung lượng ổ đĩa và các công cụ trên máy.")}</p>
         </div>
         <div className="dashboard-quick-actions">
-          <Button variant="primary" icon={<Broom size={16} weight="fill" />} onClick={() => open("quick")}>
+          <Button variant="primary" tone="emerald" icon={<Broom size={16} weight="fill" />} onClick={() => open("quick")}>
             {text("Quét dọn nhanh", "Quick Clean")}
           </Button>
-          <Button variant="secondary" icon={<HardDrives size={16} />} onClick={() => open("health")}>
+          <Button variant="primary" tone="amber" icon={<HardDrives size={16} weight="fill" />} onClick={() => open("health")}>
             {tr("Tình trạng ổ đĩa")}
           </Button>
         </div>
@@ -84,10 +84,9 @@ export default function Dashboard({ open, openDrive }: {
               </dl>
             </div>
           </> : <p role="status">{error ? tr("Không đọc được dung lượng ổ.") : drives ? tr("Không tìm thấy ổ đĩa.") : tr("Đang đọc dung lượng…")}</p>}
-          <button type="button" className="desk-button" data-variant="secondary"
-            onClick={() => drive ? openDrive(drive.root) : open("tree")}>
+          <Button variant="primary" tone="cyan" onClick={() => drive ? openDrive(drive.root) : open("tree")}>
             {tr("Mở cây thư mục")} <ArrowRight size={15} aria-hidden="true" />
-          </button>
+          </Button>
         </section>
         <div className="dashboard-tools">
         {tools.map(([page, name, description, ToolIcon]) => <button

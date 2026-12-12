@@ -33,15 +33,15 @@ export default function Hero(p: {
         </div>
         <div className="flex items-center gap-2">
           {busy ? (
-            <Button variant="secondary" icon={<Stop size={18} weight="fill" />} onClick={p.onStop}>
+            <Button variant="primary" tone="orange" icon={<Stop size={18} weight="fill" />} onClick={p.onStop}>
               {tr("Dừng")}
             </Button>
           ) : (
-            <Button variant="secondary" icon={<ArrowsClockwise size={18} weight="bold" />} onClick={p.onScan}>
+            <Button variant="primary" tone="indigo" icon={<ArrowsClockwise size={18} weight="bold" />} onClick={p.onScan}>
               {tr("Quét lại")}
             </Button>
           )}
-          <Button icon={<Broom size={18} weight="fill" />} disabled={busy || !p.selSize} onClick={p.onClean}>
+          <Button variant="primary" tone="emerald" icon={<Broom size={18} weight="fill" />} disabled={busy || !p.selSize} onClick={p.onClean}>
             {tr("Dọn dẹp")}
           </Button>
         </div>

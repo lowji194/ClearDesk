@@ -100,7 +100,7 @@ export default function Backup() {
           <div className="backup-path">
             <input id="backup-destination" value={profile.destination} onChange={event =>
               update({ destination: event.target.value })} />
-            <Button variant="secondary" icon={<FolderOpen size={16} />} onClick={() => act("choose")}>
+            <Button variant="secondary" tone="cyan" icon={<FolderOpen size={16} />} onClick={() => act("choose")}>
               {text("Chọn thư mục", "Browse")}
             </Button>
           </div>
@@ -160,10 +160,10 @@ export default function Backup() {
           {busy === "run" ? text("Đang sao lưu và kiểm chứng…", "Backing up and verifying…") :
             busy ? tr("Đang xử lý…") : tr(message)}
         </p>
-        <Button variant="secondary" disabled={!profile || !!busy} icon={<FloppyDisk size={16} />} onClick={() => act("save")}>
+        <Button variant="primary" tone="indigo" disabled={!profile || !!busy} icon={<FloppyDisk size={16} />} onClick={() => act("save")}>
           {text("Lưu cấu hình", "Save Settings")}
         </Button>
-        <Button disabled={!profile || !!busy} icon={<Play size={16} />} onClick={() => act("run")}>
+        <Button variant="primary" tone="pink" disabled={!profile || !!busy} icon={<Play size={16} />} onClick={() => act("run")}>
           {text("Sao lưu ngay", "Back Up Now")}
         </Button>
       </div>

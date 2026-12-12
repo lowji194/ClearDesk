@@ -54,7 +54,7 @@ function DiskRow({ r, max, sel, put, onDir }: { r: Row; max: number; sel: Sel; p
       <span className="disk-result-size">{fmt(r.size)}</span>
       {r.path && <button type="button" aria-label={tr("Mở trong Explorer: {0}", r.name)}
         title={tr("Mở trong Explorer")} onClick={() => api.open_path(r.path, !r.kids)}
-        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground/65 hover:bg-ink/8">
+        className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 transition-colors hover:bg-amber-500/28 dark:text-amber-300">
         <FolderOpen size={17} aria-hidden="true" />
       </button>}
     </div>
@@ -134,7 +134,7 @@ export function TreeView({
   return (
     <section className="ui-card disk-browser" aria-label={tr("Duyệt kết quả theo thư mục")}>
       <div className="disk-browser-top">
-        <div className="filter-pills">
+        <div className="filter-pills" data-tone="teal">
           {tab("dir", tr("Thư mục"))}
           {tab("big", tr("File lớn nhất"))}
         </div>
@@ -145,7 +145,7 @@ export function TreeView({
               title={tr("Thư mục cha")} aria-label={tr("Thư mục cha")}
               disabled={!dir.parent}
               onClick={() => onDir(dir.parent)}
-              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground/65 transition-colors enabled:hover:bg-ink/8 enabled:hover:text-foreground disabled:cursor-default disabled:opacity-25"
+              className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-700 transition-colors enabled:hover:bg-indigo-500/28 disabled:cursor-default disabled:opacity-25 dark:text-indigo-300"
             >
               <ArrowUp size={17} weight="bold" />
             </button>

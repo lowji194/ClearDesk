@@ -92,7 +92,7 @@ export default function LicenseModal() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="filter-pills" role="tablist" aria-label={text("Mục giấy phép", "License tabs")}>
+            <div className="filter-pills" data-tone="teal" role="tablist" aria-label={text("Mục giấy phép", "License tabs")}>
               <button
                 type="button"
                 role="tab"
@@ -113,7 +113,7 @@ export default function LicenseModal() {
               </button>
             </div>
 
-            <Button variant="secondary" disabled={!activeText} onClick={copyText}>
+            <Button variant="primary" tone={copied ? "emerald" : "violet"} disabled={!activeText} onClick={copyText}>
               {copied ? (
                 <>
                   <Check size={15} weight="bold" className="text-ok" aria-hidden="true" />

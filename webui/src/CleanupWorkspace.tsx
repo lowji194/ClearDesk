@@ -153,7 +153,7 @@ export default function CleanupWorkspace({ kind, onBusy }: { kind: CleanupKind; 
                   onChange={event => { setFilterQuery(event.target.value); setPage(0); }}
                 />
               )}
-              <Button variant="ghost" disabled={!!activity} icon={<EyeSlash size={16} />} onClick={showIgnored}>{tr("Danh sách bỏ qua")}</Button>
+              <Button variant="secondary" tone="violet" disabled={!!activity} icon={<EyeSlash size={16} />} onClick={showIgnored}>{tr("Danh sách bỏ qua")}</Button>
             </div>
           </div>
           <div className="shortcut-table-wrap" tabIndex={0} aria-label={tr("Bảng {0}", tr(text.label))}>
@@ -186,22 +186,22 @@ export default function CleanupWorkspace({ kind, onBusy }: { kind: CleanupKind; 
             </table>
           </div>
           {filteredRows.length > SIZE && <div className="shortcut-pagination">
-            <Button variant="ghost" disabled={!page || !!activity} onClick={() => setPage(page - 1)}>{tr("Trang trước")}</Button>
+            <Button variant="secondary" tone="indigo" disabled={!page || !!activity} onClick={() => setPage(page - 1)}>{tr("Trang trước")}</Button>
             <span>{page + 1} / {Math.ceil(filteredRows.length / SIZE)}</span>
-            <Button variant="ghost" disabled={(page + 1) * SIZE >= filteredRows.length || !!activity} onClick={() => setPage(page + 1)}>Trang sau</Button>
+            <Button variant="secondary" tone="indigo" disabled={(page + 1) * SIZE >= filteredRows.length || !!activity} onClick={() => setPage(page + 1)}>Trang sau</Button>
           </div>}
         </div>
       </div>
       <div className="shortcut-actions">
         {activity === "scan" || activity === "stop" ?
-          <Button variant="secondary" disabled={activity === "stop"} icon={<Stop size={16} />} onClick={stop}>
+          <Button variant="primary" tone="orange" disabled={activity === "stop"} icon={<Stop size={16} />} onClick={stop}>
             {activity === "stop" ? tr("Đang dừng…") : tr("Dừng quét")}
           </Button> :
-          <Button disabled={!locations.length || !!activity} icon={<MagnifyingGlass size={16} />} onClick={scan}>{tr(text.scan)}</Button>}
+          <Button variant="primary" tone="blue" disabled={!locations.length || !!activity} icon={<MagnifyingGlass size={16} />} onClick={scan}>{tr(text.scan)}</Button>}
         <span className="shortcut-selection ui-muted">{count.format(rows.length)} {tr("kết quả · Đã chọn")} {count.format(selected.size)}</span>
-        <Button variant="secondary" disabled={!selected.size || !!activity}
+        <Button variant="secondary" tone="amber" disabled={!selected.size || !!activity}
           onClick={() => action("ignore", [...selected])}>{tr("Bỏ qua mục đã chọn")}</Button>
-        <Button variant="danger" disabled={!removable.length || !!activity} icon={<Trash size={16} />}
+        <Button variant="danger" tone="rose" disabled={!removable.length || !!activity} icon={<Trash size={16} />}
           onClick={() => action("clean", removable)}>{tr(text.remove)}</Button>
       </div>
       <div className="shortcut-status" role="status">
@@ -219,7 +219,7 @@ export default function CleanupWorkspace({ kind, onBusy }: { kind: CleanupKind; 
         {!ignored.length && <p className="ui-muted">{tr("Danh sách bỏ qua đang trống.")}</p>}
         <ul className="shortcut-ignore-list">
           {ignored.map(path => <li key={path}><span>{path}</span>
-            <Button variant="secondary" disabled={!!activity} onClick={() => action("restore", [path])}>{tr("Quét lại mục này lần sau")}</Button>
+            <Button variant="secondary" tone="teal" disabled={!!activity} onClick={() => action("restore", [path])}>{tr("Quét lại mục này lần sau")}</Button>
           </li>)}
         </ul>
       </Modal>}

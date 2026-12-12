@@ -166,7 +166,8 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
         options={drives.map((d) => ({ value: d.root, label: d.root, meta: tr("trống {0}", fmt(d.free)) }))}
       />
       <Button
-        variant={busy ? "secondary" : "primary"}
+        variant="primary"
+        tone={busy ? "orange" : deep ? "violet" : "cyan"}
         disabled={!root}
         icon={busy ? <Stop size={16} weight="fill" /> : info ? <ArrowsClockwise size={16} /> :
           deep ? <Broom size={16} /> : <MagnifyingGlass size={16} />}
@@ -259,16 +260,17 @@ export default function Disk({ mode, driveRequest }: { mode: Mode; driveRequest?
                 tr("Tích vào mục muốn xoá")
               )}
             </span>
-            <Button variant="ghost" disabled={!eff.length} onClick={() => setSel((s) => ({ ...s, [mode]: {} }))}>
+            <Button variant="secondary" tone="slate" disabled={!eff.length} onClick={() => setSel((s) => ({ ...s, [mode]: {} }))}>
               {tr("Bỏ chọn")}
             </Button>
             {busy === "delete" ? (
-              <Button variant="secondary" icon={<Stop size={18} weight="fill" />} onClick={() => api.disk_cancel()}>
+              <Button variant="primary" tone="orange" icon={<Stop size={18} weight="fill" />} onClick={() => api.disk_cancel()}>
                 {tr("Dừng")}
               </Button>
             ) : (
               <Button
                 variant="danger"
+                tone="rose"
                 disabled={!eff.length || !!busy}
                 icon={<Trash size={18} weight="fill" />}
                 onClick={del}
