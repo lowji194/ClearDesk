@@ -415,10 +415,15 @@ def backup(kind, destination, *, home=None, local=None, scratch=None, progress=N
             + "\n".join(f"{group}: {count} tệp, {size} byte" for group, (count, size) in sorted(groups.items()))
             + "\n\nMục thiếu hoặc bị loại:\n" + "\n".join(row[1] + " — " + row[2] for row in issues)
             + "\n\nThiếu bắt buộc:\n" + "\n".join(sorted(set(missing))), encoding="utf-8")
-        manifest = index(payload)
+        manifest = dict(data)
+        for meta_name in ("SOURCE-MAP.csv", "README-KHOI-PHUC.txt", "MANIFEST-SUMMARY.txt"):
+            meta_path = win_path(payload / meta_name)
+            manifest[meta_name] = (meta_path.stat().st_size, digest(meta_path))
         write_csv(payload / "VERIFY-SHA256.csv", ["archive_path", "bytes", "sha256"],
                   [(name, size, sha) for name, (size, sha) in sorted(manifest.items())])
-        expected = index(payload)
+        expected = dict(manifest)
+        verify_path = win_path(payload / "VERIFY-SHA256.csv")
+        expected["VERIFY-SHA256.csv"] = (verify_path.stat().st_size, digest(verify_path))
         counts["totalFiles"] = len(expected)
         emit("manifest", 0.58, f"Hoàn tất bảng kê SHA-256 ({len(expected)} tệp trong gói)", level="ok")
         archive = work / "backup.zip"

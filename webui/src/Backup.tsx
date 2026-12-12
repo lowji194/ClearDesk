@@ -418,7 +418,12 @@ export default function Backup() {
           <ul className="list-disc break-all pl-5">{report.missing.map(item => <li key={item}>{tr(item)}</li>)}</ul>
         </details>}
       </section>}
-      {report?.error && !error && <p role="alert" className="ui-card backup-error">{tr(report.error)}</p>}
+      {report?.error && !error && (
+        <p role="alert" className="ui-card backup-error">
+          {report.at ? `${text("Lỗi lượt trước", "Previous error")} (${new Date(report.at).toLocaleString()}): ` : ""}
+          {tr(report.error)}
+        </p>
+      )}
     </div>
   );
 }
