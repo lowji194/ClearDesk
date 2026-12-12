@@ -8,6 +8,7 @@ venv/
 .vscode/
 build/
 dist/
+dist_*/
 *.spec
 
 

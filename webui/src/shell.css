@@ -46,12 +46,18 @@ html[data-theme="dark"] .desktop-app {
   }
 }
 
-/* macOS Traffic Lights & Draggable Title Regions */
-.window-bar {
-  display: flex;
+/* macOS Traffic Lights (Right-aligned in Topbar) & Draggable Title Region */
+.topbar-window-controls {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 6px 6px;
+  gap: 8px;
+  padding-inline-start: 10px;
+  margin-inline-start: 4px;
+  border-inline-start: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+html[data-theme="dark"] .topbar-window-controls {
+  border-inline-start-color: rgba(255, 255, 255, 0.14);
 }
 
 .traffic-lights {
@@ -65,8 +71,8 @@ html[data-theme="dark"] .desktop-app {
   position: relative;
   display: grid;
   place-items: center;
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.14);
@@ -107,23 +113,22 @@ html[data-theme="dark"] .traffic-btn {
 
 .traffic-lights:hover .traffic-btn svg,
 .traffic-btn:focus-visible svg {
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 .traffic-btn:hover {
-  filter: brightness(0.96);
+  filter: brightness(0.95);
 }
 
 .traffic-btn:active {
   transform: scale(0.92);
 }
 
-.window-drag,
 .topbar-drag {
   flex: 1 1 24px;
   min-width: 18px;
   align-self: stretch;
-  min-height: 22px;
+  min-height: 26px;
   cursor: default;
 }
 
